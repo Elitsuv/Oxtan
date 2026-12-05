@@ -201,6 +201,9 @@ def test_execute_query_error_redacts_password(mock_mysql_connector):
         "SELECT * FROM users INTO OUTFILE '/tmp/out.csv'",
         "SELECT * FROM users INTO DUMPFILE '/tmp/out.bin'",
         "LOAD DATA INFILE '/etc/passwd' INTO TABLE users",
+        "SELECT * FROM users INTO /*bypass*/ OUTFILE '/tmp/out.csv'",
+        "LOAD /*bypass*/ DATA INFILE '/etc/passwd' INTO TABLE users",
+        "SELECT * FROM users INTO -- comment\nOUTFILE '/tmp/out.csv'",
     ],
 )
 def test_execute_query_blocks_file_clauses_in_read_only(mock_mysql_connector, sql):
@@ -220,3 +223,24 @@ def test_execute_query_allows_literal_into_outfile_text(mock_mysql_connector):
     cols, chunks = execute_query(profile, "SELECT 'into outfile' AS msg", read_only=True)
     assert cols == ["msg"]
     assert list(chunks)[0][0]["msg"] == "into outfile"
+
+
+def test_execute_query_passes_none_when_no_params(mock_mysql_connector):
+    mock_driver, mock_conn, mock_cursor = mock_mysql_connector
+    profile = {"host": "localhost", "port": 3306, "user": "root", "password": None, "database": "db"}
+    mock_cursor.description = [("id",)]
+    mock_cursor.fetchmany.side_effect = [[{"id": 1}], []]
+
+    execute_query(profile, "SELECT id FROM logs WHERE msg LIKE '%err%'", read_only=True)
+    mock_cursor.execute.assert_called_with("SELECT id FROM logs WHERE msg LIKE '%err%'", None)
+
+
+def test_error_with_none_password_does_not_redact_word_none(mock_mysql_connector):
+    mock_driver, mock_conn, mock_cursor = mock_mysql_connector
+    profile = {"host": "localhost", "port": 3306, "user": "root", "password": None, "database": "db"}
+    mock_driver.connect.side_effect = RuntimeError("None of the hosts responded")
+
+    with pytest.raises(DatabaseConnectionError) as exc_info:
+        with get_connection(profile):
+            pass
+    assert "None of the hosts responded" in str(exc_info.value)

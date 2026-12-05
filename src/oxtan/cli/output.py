@@ -15,6 +15,21 @@ from typing import Any, Dict, Sequence
 
 _ANSI_ESCAPE_RE = re.compile(r"\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\)|\[[0-9;?]*[ -/]*[@-~])")
 _CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _sanitize_terminal_text(text: str) -> str:
+    """Strip ANSI escape sequences and control characters for safe terminal display."""
+    s = text.replace("\r", " ").replace("\n", " ")
+    s = _ANSI_ESCAPE_RE.sub("", s)
+    return _CONTROL_CHAR_RE.sub("", s)
+
+
+def _sanitize_csv_value(val: Any) -> Any:
+    """Neutralize spreadsheet formula injection (CWE-1236) on string cells."""
+    if isinstance(val, str) and val.startswith(_CSV_FORMULA_PREFIXES):
+        return f"'{val}"
+    return val
 
 
 def truncate_cell(val: Any, max_width: int = 40) -> str:
@@ -24,11 +39,13 @@ def truncate_cell(val: Any, max_width: int = 40) -> str:
     if isinstance(val, (bytes, bytearray)):
         s = f"blob({len(val)}B)"
     else:
-        s = str(val).replace("\r", " ").replace("\n", " ")
-        s = _ANSI_ESCAPE_RE.sub("", s)
-        s = _CONTROL_CHAR_RE.sub("", s)
+        s = _sanitize_terminal_text(str(val))
 
+    if max_width <= 0:
+        return ""
     if len(s) > max_width:
+        if max_width < 4:
+            return s[:max_width]
         return s[: max_width - 3] + "..."
     return s
 
@@ -45,20 +62,21 @@ def format_table(
     if not columns and rows:
         columns = list(rows[0].keys())
 
-    cols = list(columns)
-    if not cols:
+    raw_cols = list(columns)
+    if not raw_cols:
         return "(no columns)"
 
-    col_widths: Dict[str, int] = {col: len(col) for col in cols}
+    display_cols = [_sanitize_terminal_text(str(col)) for col in raw_cols]
+    col_widths: Dict[str, int] = {disp: len(disp) for disp in display_cols}
 
     for row in rows:
-        for col in cols:
-            formatted = truncate_cell(row.get(col), max_width=max_col_width)
-            col_widths[col] = max(col_widths[col], len(formatted))
+        for raw_col, disp_col in zip(raw_cols, display_cols, strict=True):
+            formatted = truncate_cell(row.get(raw_col), max_width=max_col_width)
+            col_widths[disp_col] = max(col_widths[disp_col], len(formatted))
 
-    header_parts = [col.ljust(col_widths[col]) for col in cols]
+    header_parts = [disp.ljust(col_widths[disp]) for disp in display_cols]
     header_line = " | ".join(header_parts)
-    separator_line = "-+-".join("-" * col_widths[col] for col in cols)
+    separator_line = "-+-".join("-" * col_widths[disp] for disp in display_cols)
 
     lines = [header_line, separator_line]
 
@@ -66,7 +84,10 @@ def format_table(
         lines.append(f"({'0 rows'})")
     else:
         for row in rows:
-            row_parts = [truncate_cell(row.get(col), max_width=max_col_width).ljust(col_widths[col]) for col in cols]
+            row_parts = [
+                truncate_cell(row.get(raw_col), max_width=max_col_width).ljust(col_widths[disp_col])
+                for raw_col, disp_col in zip(raw_cols, display_cols, strict=True)
+            ]
             lines.append(" | ".join(row_parts))
 
     return "\n".join(lines)
@@ -92,7 +113,7 @@ def format_csv(columns: Sequence[str], rows: Sequence[Dict[str, Any]]) -> str:
     writer = csv.writer(output, lineterminator="\n")
 
     cols = list(columns)
-    writer.writerow(cols)
+    writer.writerow([_sanitize_csv_value(col) for col in cols])
 
     for row in rows:
         row_vals = []
@@ -103,7 +124,7 @@ def format_csv(columns: Sequence[str], rows: Sequence[Dict[str, Any]]) -> str:
             elif isinstance(val, (bytes, bytearray)):
                 row_vals.append(f"<blob: {len(val)} bytes>")
             else:
-                row_vals.append(val)
+                row_vals.append(_sanitize_csv_value(val))
         writer.writerow(row_vals)
 
     return output.getvalue()
