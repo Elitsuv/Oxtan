@@ -106,6 +106,16 @@ class ProfileManager:
 
         data.setdefault("profiles", {})
         data.setdefault("active", None)
+        if not isinstance(data["profiles"], dict):
+            raise ConfigurationError(
+                "Profile configuration 'profiles' must be a JSON object.",
+                fix_hint="Ensure 'profiles' in profiles.json is a JSON object.",
+            )
+        if data["active"] is not None and not isinstance(data["active"], str):
+            raise ConfigurationError(
+                "Profile configuration 'active' must be a string or null.",
+                fix_hint="Ensure 'active' in profiles.json is a profile name or null.",
+            )
         return data
 
     def validate_profile_name(self, name: str) -> str:
@@ -139,15 +149,15 @@ class ProfileManager:
         """Save or update a database connection profile."""
         valid_name = self.validate_profile_name(name)
 
-        if not host or not isinstance(host, str):
+        if not host or not isinstance(host, str) or not host.strip():
             raise ConfigurationError("Host cannot be empty.", fix_hint="Specify a valid hostname or IP.")
-        if not isinstance(port, int) or port < 1 or port > 65535:
+        if isinstance(port, bool) or not isinstance(port, int) or port < 1 or port > 65535:
             raise ConfigurationError(
                 "Port must be an integer between 1 and 65535.", fix_hint="Use port 3306 for MySQL."
             )
-        if not user or not isinstance(user, str):
+        if not user or not isinstance(user, str) or not user.strip():
             raise ConfigurationError("User cannot be empty.", fix_hint="Specify a valid database username.")
-        if not database or not isinstance(database, str):
+        if not database or not isinstance(database, str) or not database.strip():
             raise ConfigurationError("Database name cannot be empty.", fix_hint="Specify a valid database name.")
         if password is None:
             password = ""  # nosec B105

@@ -140,3 +140,30 @@ def test_print_results_to_streams():
     print_results(columns, rows, fmt="table", quiet=True, out_stream=out_q, err_stream=err_q)
     assert "alice" in out_q.getvalue()
     assert err_q.getvalue() == ""
+
+
+def test_format_table_sanitizes_column_headers():
+    columns = ["\x1b[31mcol\x1b[0m\x07", "normal\ncol"]
+    rows = [{"\x1b[31mcol\x1b[0m\x07": "val1", "normal\ncol": "val2"}]
+    table_str = format_table(columns, rows)
+    assert "\x1b" not in table_str
+    assert "\x07" not in table_str
+    assert "col" in table_str
+    assert "normal col" in table_str
+
+
+def test_truncate_cell_small_max_width():
+    assert truncate_cell("abcdef", max_width=2) == "ab"
+    assert truncate_cell("abcdef", max_width=0) == ""
+
+
+def test_format_csv_neutralizes_formula_injection():
+    columns = ["id", "formula", "neg_num"]
+    rows = [
+        {"id": 1, "formula": "=CMD|'/C calc'!A0", "neg_num": -42},
+        {"id": 2, "formula": "+1+1", "neg_num": "@SUM(1,2)"},
+    ]
+    csv_str = format_csv(columns, rows)
+    lines = csv_str.strip().split("\n")
+    assert lines[1] == "1,'=CMD|'/C calc'!A0,-42"
+    assert lines[2] == "2,'+1+1,'@SUM(1,2)"

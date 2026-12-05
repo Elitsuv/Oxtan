@@ -7,6 +7,7 @@ Respects NO_COLOR.
 import os
 import sys
 
+from oxtan import __version__
 from oxtan.cli.output import safe_write
 
 DOODLE_LINES = [
@@ -16,7 +17,7 @@ DOODLE_LINES = [
     r" \___/ _/\_ | /_/ \_\_|\_|",
 ]
 
-CHEAT_SHEET = """Oxtan v0.1.0 - Fast, safe command-line tool for MySQL
+CHEAT_SHEET = f"""Oxtan v{__version__} - Fast, safe command-line tool for MySQL
 
 Commands:
   add-db <name>          Save a database connection profile
