@@ -137,6 +137,33 @@ class ProfileManager:
             )
         return name
 
+    def _validate_profile_fields(
+        self,
+        host: Any,
+        port: Any,
+        user: Any,
+        database: Any,
+        context_name: Optional[str] = None,
+    ) -> Tuple[str, int, str, str]:
+        """Validate required profile connection fields."""
+        hint_suffix = f" Re-save with 'oxtan add-db {context_name}'." if context_name else ""
+        if not host or not isinstance(host, str) or not host.strip():
+            raise ConfigurationError("Host cannot be empty.", fix_hint=f"Specify a valid hostname or IP.{hint_suffix}")
+        if isinstance(port, bool) or not isinstance(port, int) or port < 1 or port > 65535:
+            raise ConfigurationError(
+                "Port must be an integer between 1 and 65535.",
+                fix_hint=f"Use port 3306 for MySQL.{hint_suffix}",
+            )
+        if not user or not isinstance(user, str) or not user.strip():
+            raise ConfigurationError(
+                "User cannot be empty.", fix_hint=f"Specify a valid database username.{hint_suffix}"
+            )
+        if not database or not isinstance(database, str) or not database.strip():
+            raise ConfigurationError(
+                "Database name cannot be empty.", fix_hint=f"Specify a valid database name.{hint_suffix}"
+            )
+        return host.strip(), port, user.strip(), database.strip()
+
     def save_profile(
         self,
         name: str,
@@ -148,27 +175,17 @@ class ProfileManager:
     ) -> None:
         """Save or update a database connection profile."""
         valid_name = self.validate_profile_name(name)
-
-        if not host or not isinstance(host, str) or not host.strip():
-            raise ConfigurationError("Host cannot be empty.", fix_hint="Specify a valid hostname or IP.")
-        if isinstance(port, bool) or not isinstance(port, int) or port < 1 or port > 65535:
-            raise ConfigurationError(
-                "Port must be an integer between 1 and 65535.", fix_hint="Use port 3306 for MySQL."
-            )
-        if not user or not isinstance(user, str) or not user.strip():
-            raise ConfigurationError("User cannot be empty.", fix_hint="Specify a valid database username.")
-        if not database or not isinstance(database, str) or not database.strip():
-            raise ConfigurationError("Database name cannot be empty.", fix_hint="Specify a valid database name.")
+        clean_host, clean_port, clean_user, clean_db = self._validate_profile_fields(host, port, user, database)
         if password is None:
             password = ""  # nosec B105
 
         data = self.load_profiles()
         data["profiles"][valid_name] = {
-            "host": host.strip(),
-            "port": port,
-            "user": user.strip(),
+            "host": clean_host,
+            "port": clean_port,
+            "user": clean_user,
             "password": password,
-            "database": database.strip(),
+            "database": clean_db,
         }
 
         # If no active profile, make this the active profile
@@ -201,7 +218,21 @@ class ProfileManager:
                 fix_hint="List available profiles with 'oxtan dbs' or create one with 'oxtan add-db'.",
             )
 
-        return target_name, dict(profiles[target_name])
+        raw_profile = profiles[target_name]
+        if not isinstance(raw_profile, dict):
+            raise ConfigurationError(
+                f"Profile '{target_name}' is malformed.",
+                fix_hint=f"Re-create it with 'oxtan add-db {target_name}'.",
+            )
+
+        self._validate_profile_fields(
+            raw_profile.get("host"),
+            raw_profile.get("port"),
+            raw_profile.get("user"),
+            raw_profile.get("database"),
+            context_name=target_name,
+        )
+        return target_name, dict(raw_profile)
 
     def get_active_profile(self) -> Optional[str]:
         """Return the name of the currently active profile, or None."""
@@ -210,23 +241,25 @@ class ProfileManager:
 
     def set_active_profile(self, name: str) -> None:
         """Set the active profile name."""
+        valid_name = self.validate_profile_name(name)
         data = self.load_profiles()
-        if name not in data.get("profiles", {}):
+        if valid_name not in data.get("profiles", {}):
             raise ProfileNotFoundError(
-                f"Profile '{name}' does not exist.",
+                f"Profile '{valid_name}' does not exist.",
                 fix_hint="Add this profile first with 'oxtan add-db' or check 'oxtan dbs'.",
             )
-        data["active"] = name
+        data["active"] = valid_name
         self._atomic_write(data)
 
     def delete_profile(self, name: str) -> bool:
         """Delete a profile. If active profile is deleted, active is reset to None."""
+        valid_name = self.validate_profile_name(name)
         data = self.load_profiles()
-        if name not in data.get("profiles", {}):
+        if valid_name not in data.get("profiles", {}):
             return False
 
-        del data["profiles"][name]
-        if data.get("active") == name:
+        del data["profiles"][valid_name]
+        if data.get("active") == valid_name:
             data["active"] = None
 
         self._atomic_write(data)
