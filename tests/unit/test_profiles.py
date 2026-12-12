@@ -263,3 +263,35 @@ def test_set_and_delete_profile_validate_name(temp_profile_dir):
 
     with pytest.raises(ConfigurationError):
         pm.delete_profile("bad name")
+
+
+def test_load_profiles_rejects_invalid_profiles_or_active_type(temp_profile_dir):
+    config_file = os.path.join(temp_profile_dir, "profiles.json")
+    pm = ProfileManager(config_file)
+
+    with open(config_file, "w", encoding="utf-8") as f:
+        json.dump({"profiles": None, "active": None}, f)
+    with pytest.raises(ConfigurationError):
+        pm.load_profiles()
+
+    with open(config_file, "w", encoding="utf-8") as f:
+        json.dump({"profiles": {}, "active": 123}, f)
+    with pytest.raises(ConfigurationError):
+        pm.load_profiles()
+
+
+def test_save_profile_rejects_bool_port_and_whitespace_fields(temp_profile_dir):
+    config_file = os.path.join(temp_profile_dir, "profiles.json")
+    pm = ProfileManager(config_file)
+
+    with pytest.raises(ConfigurationError):
+        pm.save_profile("dev", "localhost", True, "root", "", "db")  # type: ignore[arg-type]
+
+    with pytest.raises(ConfigurationError):
+        pm.save_profile("dev", "   ", 3306, "root", "", "db")
+
+    with pytest.raises(ConfigurationError):
+        pm.save_profile("dev", "localhost", 3306, "   ", "", "db")
+
+    with pytest.raises(ConfigurationError):
+        pm.save_profile("dev", "localhost", 3306, "root", "", "   ")

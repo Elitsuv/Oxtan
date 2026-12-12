@@ -29,7 +29,10 @@ def run(args, pm: ProfileManager, quiet: bool = False) -> int:
     # If --write requested, ask for confirmation unless --yes is passed
     if args.write and not args.yes:
         if sys.stdin.isatty():
-            confirm = input(f"Execute modifying query on '{prof.get('database')}'? [y/N]: ").strip().lower()
+            try:
+                confirm = input(f"Execute modifying query on '{prof.get('database')}'? [y/N]: ").strip().lower()
+            except EOFError:
+                confirm = ""
             if confirm not in ("y", "yes"):
                 sys.stderr.write("Operation cancelled.\n")
                 return 0

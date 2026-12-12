@@ -106,6 +106,16 @@ class ProfileManager:
 
         data.setdefault("profiles", {})
         data.setdefault("active", None)
+        if not isinstance(data["profiles"], dict):
+            raise ConfigurationError(
+                "Profile configuration 'profiles' must be a JSON object.",
+                fix_hint="Ensure 'profiles' in profiles.json is a JSON object.",
+            )
+        if data["active"] is not None and not isinstance(data["active"], str):
+            raise ConfigurationError(
+                "Profile configuration 'active' must be a string or null.",
+                fix_hint="Ensure 'active' in profiles.json is a profile name or null.",
+            )
         return data
 
     def validate_profile_name(self, name: str) -> str:
