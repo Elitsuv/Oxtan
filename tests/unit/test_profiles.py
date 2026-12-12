@@ -236,3 +236,30 @@ def test_posix_loose_permissions_warns(temp_profile_dir, capsys):
     err = capsys.readouterr().err
     assert "permissive mode" in err.lower()
     assert "chmod 600" in err.lower()
+
+
+def test_get_profile_validates_corrupt_entry_fields(temp_profile_dir):
+    config_file = os.path.join(temp_profile_dir, "profiles.json")
+    pm = ProfileManager(config_file)
+
+    for bad_entry in [
+        "not-a-dict",
+        {"port": 3306, "user": "root", "database": "db"},
+        {"host": "localhost", "port": "3306", "user": "root", "database": "db"},
+        {"host": "localhost", "port": True, "user": "root", "database": "db"},
+    ]:
+        with open(config_file, "w", encoding="utf-8") as f:
+            json.dump({"profiles": {"broken": bad_entry}, "active": "broken"}, f)
+        with pytest.raises(ConfigurationError):
+            pm.get_profile("broken")
+
+
+def test_set_and_delete_profile_validate_name(temp_profile_dir):
+    config_file = os.path.join(temp_profile_dir, "profiles.json")
+    pm = ProfileManager(config_file)
+
+    with pytest.raises(ConfigurationError):
+        pm.set_active_profile("bad name")
+
+    with pytest.raises(ConfigurationError):
+        pm.delete_profile("bad name")
