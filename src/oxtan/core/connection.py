@@ -43,7 +43,7 @@ def _redact_secret(text: str, secret: str) -> str:
 def _map_mysql_error(error: Exception, profile: Dict[str, Any]) -> DatabaseConnectionError:
     """Map driver errors to user-friendly DatabaseConnectionError with safe hints."""
     errno = getattr(error, "errno", None)
-    err_msg = _redact_secret(str(error), str(profile.get("password", "")))
+    err_msg = _redact_secret(str(error), str(profile.get("password") or ""))
 
     # 1045: Access denied
     if errno == 1045:
@@ -153,7 +153,7 @@ def execute_query(
     with get_connection(profile, read_only=read_only) as conn:
         cursor = conn.cursor(dictionary=True)
         try:
-            cursor.execute(sql, tuple(params or ()))
+            cursor.execute(sql, tuple(params) if params else None)
 
             # If not a result-producing statement (e.g. UPDATE, INSERT)
             if cursor.description is None:
@@ -184,7 +184,7 @@ def execute_query(
                 except Exception:
                     pass  # nosec B110
             # Check if this is a read-only transaction violation
-            err_msg = _redact_secret(str(e), str(profile.get("password", "")))
+            err_msg = _redact_secret(str(e), str(profile.get("password") or ""))
             msg_lower = err_msg.lower()
             if "read-only" in msg_lower or "read only" in msg_lower or getattr(e, "errno", None) == 1792:
                 raise QueryExecutionError(

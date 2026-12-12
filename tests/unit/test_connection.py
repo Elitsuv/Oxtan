@@ -236,3 +236,24 @@ def test_execute_query_allows_literal_into_outfile_text(mock_mysql_connector, sq
     cols, chunks = execute_query(profile, sql, read_only=True)
     assert cols == ["msg"]
     assert list(chunks)[0][0]["msg"] == "ok"
+
+
+def test_execute_query_passes_none_when_no_params(mock_mysql_connector):
+    mock_driver, mock_conn, mock_cursor = mock_mysql_connector
+    profile = {"host": "localhost", "port": 3306, "user": "root", "password": None, "database": "db"}
+    mock_cursor.description = [("id",)]
+    mock_cursor.fetchmany.side_effect = [[{"id": 1}], []]
+
+    execute_query(profile, "SELECT id FROM logs WHERE msg LIKE '%err%'", read_only=True)
+    mock_cursor.execute.assert_called_with("SELECT id FROM logs WHERE msg LIKE '%err%'", None)
+
+
+def test_error_with_none_password_does_not_redact_word_none(mock_mysql_connector):
+    mock_driver, mock_conn, mock_cursor = mock_mysql_connector
+    profile = {"host": "localhost", "port": 3306, "user": "root", "password": None, "database": "db"}
+    mock_driver.connect.side_effect = RuntimeError("None of the hosts responded")
+
+    with pytest.raises(DatabaseConnectionError) as exc_info:
+        with get_connection(profile):
+            pass
+    assert "None of the hosts responded" in str(exc_info.value)
