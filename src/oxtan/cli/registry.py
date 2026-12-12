@@ -1,7 +1,7 @@
 """Command registry and argument parsing for Oxtan CLI."""
 
 import argparse
-from typing import Any, Callable, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, NoReturn, Optional, Tuple
 
 from oxtan import __version__
 from oxtan.core.errors import UsageError
@@ -24,15 +24,15 @@ COMMAND_DESCRIPTIONS = {
 class OxtanArgumentParser(argparse.ArgumentParser):
     """Custom ArgumentParser that raises UsageError instead of exiting on error."""
 
-    def error(self, message: str):
+    def error(self, message: str) -> NoReturn:
         raise UsageError(message, fix_hint="Run 'oxtan --help' for available commands and options.")
 
 
 class CommandRegistry:
     """Registry for Oxtan CLI commands and aliases."""
 
-    def __init__(self):
-        self.common_parser = argparse.ArgumentParser(add_help=False)
+    def __init__(self) -> None:
+        self.common_parser = OxtanArgumentParser(add_help=False)
         self.common_parser.add_argument(
             "--quiet",
             action="store_true",
