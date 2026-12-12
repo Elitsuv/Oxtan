@@ -19,6 +19,8 @@ import tempfile
 
 import pytest
 
+from oxtan import __version__
+
 PYTHON_EXE = sys.executable
 MAIN_PY = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "main.py"))
 
@@ -45,7 +47,22 @@ def run_cli(*args, env=None, input_text=None, timeout=30) -> subprocess.Complete
 def test_cli_version():
     proc = run_cli("--version")
     assert proc.returncode == 0
-    assert "oxtan 0.1.0" in proc.stdout or "oxtan 0.1.0" in proc.stderr
+    assert f"oxtan {__version__}" in proc.stdout or f"oxtan {__version__}" in proc.stderr
+
+
+def test_cli_module_entrypoint():
+    src_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "src"))
+    merged_env = os.environ.copy()
+    merged_env["PYTHONPATH"] = src_dir
+    proc = subprocess.run(
+        [PYTHON_EXE, "-m", "oxtan", "--version"],
+        capture_output=True,
+        text=True,
+        env=merged_env,
+        timeout=30,
+    )
+    assert proc.returncode == 0
+    assert f"oxtan {__version__}" in proc.stdout or f"oxtan {__version__}" in proc.stderr
 
 
 def test_cli_no_args_suppressed_when_piped():
