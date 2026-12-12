@@ -201,6 +201,14 @@ def test_execute_query_error_redacts_password(mock_mysql_connector):
         "SELECT * FROM users INTO OUTFILE '/tmp/out.csv'",
         "SELECT * FROM users INTO DUMPFILE '/tmp/out.bin'",
         "LOAD DATA INFILE '/etc/passwd' INTO TABLE users",
+        "SELECT * FROM users INTO /*bypass*/ OUTFILE '/tmp/out.csv'",
+        "LOAD /*bypass*/ DATA INFILE '/etc/passwd' INTO TABLE users",
+        "SELECT * FROM users INTO -- comment\nOUTFILE '/tmp/out.csv'",
+        "SET SESSION TRANSACTION READ WRITE",
+        "/*c*/ SET GLOBAL max_connections = 1",
+        "LOCK TABLES users WRITE",
+        "UNLOCK TABLES",
+        "CALL mutate_users()",
     ],
 )
 def test_execute_query_blocks_file_clauses_in_read_only(mock_mysql_connector, sql):
@@ -211,12 +219,20 @@ def test_execute_query_blocks_file_clauses_in_read_only(mock_mysql_connector, sq
     assert "--write" in exc_info.value.fix_hint
 
 
-def test_execute_query_allows_literal_into_outfile_text(mock_mysql_connector):
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT 'into outfile' AS msg",
+        "SELECT 'it''s into outfile' AS msg",
+        "SELECT `into outfile` FROM notes",
+    ],
+)
+def test_execute_query_allows_literal_into_outfile_text(mock_mysql_connector, sql):
     mock_driver, mock_conn, mock_cursor = mock_mysql_connector
     profile = {"host": "localhost", "port": 3306, "user": "root", "password": "", "database": "db"}
     mock_cursor.description = [("msg",)]
-    mock_cursor.fetchmany.side_effect = [[{"msg": "into outfile"}], []]
+    mock_cursor.fetchmany.side_effect = [[{"msg": "ok"}], []]
 
-    cols, chunks = execute_query(profile, "SELECT 'into outfile' AS msg", read_only=True)
+    cols, chunks = execute_query(profile, sql, read_only=True)
     assert cols == ["msg"]
-    assert list(chunks)[0][0]["msg"] == "into outfile"
+    assert list(chunks)[0][0]["msg"] == "ok"

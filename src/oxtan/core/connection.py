@@ -11,8 +11,26 @@ from typing import Any, Dict, Generator, List, Optional, Sequence, Tuple
 
 from oxtan.core.errors import DatabaseConnectionError, QueryExecutionError
 
-_SQL_STRING_LITERAL_RE = re.compile(r"'(?:\\.|[^'])*'|\"(?:\\.|[^\"])*\"")
+_SQL_STRING_LITERAL_RE = re.compile(r"'(?:\\.|''|[^'])*'|\"(?:\\.|\"\"|[^\"])*\"|`(?:``|[^`])*`")
+_SQL_COMMENT_RE = re.compile(r"/\*.*?\*/|--[^\r\n]*|#[^\r\n]*", re.DOTALL)
 _READ_ONLY_FILE_CLAUSE_RE = re.compile(r"\bINTO\s+(?:OUTFILE|DUMPFILE)\b|\bLOAD\s+DATA\b", re.IGNORECASE)
+_READ_ONLY_BLOCKED_STMT_RE = re.compile(r"^\s*(?:SET|LOCK\s+TABLES|UNLOCK\s+TABLES|CALL)\b", re.IGNORECASE)
+
+
+def _validate_read_only_sql(sql: str) -> None:
+    """Reject file I/O clauses and session/procedural bypasses in read-only mode."""
+    stripped_sql = _SQL_STRING_LITERAL_RE.sub(" ", sql)
+    stripped_sql = _SQL_COMMENT_RE.sub(" ", stripped_sql)
+    if _READ_ONLY_FILE_CLAUSE_RE.search(stripped_sql):
+        raise QueryExecutionError(
+            "File export/import clauses (INTO OUTFILE/DUMPFILE, LOAD DATA) are blocked in read-only mode.",
+            fix_hint="Use --write to allow file operations.",
+        )
+    if _READ_ONLY_BLOCKED_STMT_RE.search(stripped_sql):
+        raise QueryExecutionError(
+            "Session-modifying or procedural statements (SET, LOCK/UNLOCK TABLES, CALL) are blocked in read-only mode.",
+            fix_hint="Use --write to allow state-changing statements.",
+        )
 
 
 def _redact_secret(text: str, secret: str) -> str:
@@ -130,12 +148,7 @@ def execute_query(
         (column_names, chunk_generator)
     """
     if read_only:
-        stripped_sql = _SQL_STRING_LITERAL_RE.sub(" ", sql)
-        if _READ_ONLY_FILE_CLAUSE_RE.search(stripped_sql):
-            raise QueryExecutionError(
-                "File export/import clauses (INTO OUTFILE/DUMPFILE, LOAD DATA) are blocked in read-only mode.",
-                fix_hint="Use --write to allow file operations.",
-            )
+        _validate_read_only_sql(sql)
 
     with get_connection(profile, read_only=read_only) as conn:
         cursor = conn.cursor(dictionary=True)
