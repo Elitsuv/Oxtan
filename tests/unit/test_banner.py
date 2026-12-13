@@ -2,6 +2,7 @@
 
 import io
 
+from oxtan import __version__
 from oxtan.cli.banner import (
     is_color_enabled,
     print_banner_and_cheatsheet,
@@ -56,6 +57,6 @@ def test_print_banner_and_cheatsheet_suppressed_when_quiet():
 def test_print_banner_and_cheatsheet_shown_on_tty():
     tty = MockTTYStream()
     print_banner_and_cheatsheet(quiet=False, no_color=True, stream=tty)
-    assert "Oxtan v0.1.0" in tty.getvalue()
+    assert f"Oxtan v{__version__}" in tty.getvalue()
     assert "Commands:" in tty.getvalue()
     assert "\033[" not in tty.getvalue()

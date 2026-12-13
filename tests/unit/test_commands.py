@@ -7,6 +7,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from oxtan import __version__
 from oxtan.commands import (
     about,
     add_db,
@@ -302,4 +303,4 @@ def test_about_command(test_pm):
     with patch("sys.stdout", out):
         res = about.run(args, test_pm)
         assert res == 0
-    assert "Oxtan v0.1.0" in out.getvalue()
+    assert f"Oxtan v{__version__}" in out.getvalue()

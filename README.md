@@ -11,12 +11,12 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License" /></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.10%2B-brightgreen.svg" alt="Python Version" /></a>
-  <img src="https://img.shields.io/badge/status-beta%20(v0.1.0)-orange.svg" alt="Beta Status" />
+  <img src="https://img.shields.io/badge/release-v0.1.1-blue.svg" alt="Release v0.1.1" />
 </p>
 
 ---
 
-> **Beta release (`v0.1.0`):** Expect rough edges and breaking changes before `1.0`. Bug reports and feedback are welcome.
+> **Release `v0.1.1`:** Early `0.1.x` release series; bug reports and feedback are welcome.
 
 OxtanDB is a small Python CLI wrapper for inspecting, querying, and managing MySQL databases, built on top of `mysql-connector-python`. It saves named connection profiles locally, keeps queries read-only unless explicitly overridden, and separates `stdout` data from `stderr` diagnostics so results pipe cleanly into tools like `jq` and `cut`.
 
@@ -115,7 +115,7 @@ oxtan query "UPDATE users SET active = 0 WHERE id = 42" --write
 
 ### Global Flags
 
-- `--version`: Show tool version (`oxtan 0.1.0`) and exit.
+- `--version`: Show tool version (`oxtan 0.1.1`) and exit.
 - `--quiet`: Suppress banners, hints, and row counts.
 - `--no-color`: Disable ANSI color codes (also respected via `NO_COLOR`).
 - `--debug`: Show full Python tracebacks on errors (default prints one error line and a hint).
@@ -158,7 +158,7 @@ For full command details and CI usage (`OXTAN_PASSWORD`), see [docs/USER_GUIDE.m
 **Limits:**
 - Passing `--write` runs raw SQL directly against MySQL — review destructive statements carefully before confirming.
 - Passwords in `~/.oxtan/profiles.json` rely on filesystem permissions rather than an OS keyring.
-- This is a beta release and has not been independently security audited.
+- This is an early release and has not been independently security audited.
 
 **Recommended practices:**
 - Connect with a database user that has only the privileges you need (for example, `SELECT`-only for inspection).

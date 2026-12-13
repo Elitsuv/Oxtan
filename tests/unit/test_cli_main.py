@@ -2,6 +2,7 @@
 
 from unittest.mock import MagicMock, patch
 
+from oxtan import __version__
 from oxtan.cli.main import build_registry, main
 from oxtan.core.errors import OxtanError, UsageError
 
@@ -19,7 +20,7 @@ def test_main_no_args(capsys, monkeypatch):
     ret = main([])
     assert ret == 0
     captured = capsys.readouterr()
-    assert "Oxtan v0.1.0" in captured.out
+    assert f"Oxtan v{__version__}" in captured.out
 
 
 def test_main_keyboard_interrupt(monkeypatch):
