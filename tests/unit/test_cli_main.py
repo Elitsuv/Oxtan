@@ -73,3 +73,12 @@ def test_main_debug_prints_traceback(monkeypatch, capsys):
         assert ret == 1
         captured = capsys.readouterr()
         assert "Traceback (most recent call last):" in captured.err
+
+
+def test_main_broken_pipe_exits_cleanly():
+    registry = build_registry()
+    registry.commands["dbs"] = MagicMock(side_effect=BrokenPipeError)
+
+    with patch("oxtan.cli.main.build_registry", return_value=registry):
+        ret = main(["dbs"])
+        assert ret == 0

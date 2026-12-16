@@ -232,7 +232,16 @@ class ProfileManager:
             raw_profile.get("database"),
             context_name=target_name,
         )
-        return target_name, dict(raw_profile)
+        password = raw_profile.get("password", "")
+        if password is not None and not isinstance(password, str):
+            raise ConfigurationError(
+                f"Profile '{target_name}' has an invalid password field.",
+                fix_hint=f"Re-save with 'oxtan add-db {target_name}'.",
+            )
+        result = dict(raw_profile)
+        if password is None:
+            result["password"] = ""
+        return target_name, result
 
     def get_active_profile(self) -> Optional[str]:
         """Return the name of the currently active profile, or None."""
