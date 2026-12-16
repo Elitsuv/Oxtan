@@ -28,26 +28,35 @@ class OxtanArgumentParser(argparse.ArgumentParser):
         raise UsageError(message, fix_hint="Run 'oxtan --help' for available commands and options.")
 
 
+def _build_common_parser(default: Any) -> OxtanArgumentParser:
+    """Create a parent parser for global CLI flags."""
+    parser = OxtanArgumentParser(add_help=False)
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        default=default,
+        help="Suppress notes, hints, row counts, and banners",
+    )
+    parser.add_argument(
+        "--no-color",
+        action="store_true",
+        default=default,
+        help="Disable ANSI color codes",
+    )
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        default=default,
+        help="Show full traceback on error",
+    )
+    return parser
+
+
 class CommandRegistry:
     """Registry for Oxtan CLI commands and aliases."""
 
     def __init__(self) -> None:
-        self.common_parser = OxtanArgumentParser(add_help=False)
-        self.common_parser.add_argument(
-            "--quiet",
-            action="store_true",
-            help="Suppress notes, hints, row counts, and banners",
-        )
-        self.common_parser.add_argument(
-            "--no-color",
-            action="store_true",
-            help="Disable ANSI color codes",
-        )
-        self.common_parser.add_argument(
-            "--debug",
-            action="store_true",
-            help="Show full traceback on error",
-        )
+        self.common_parser = _build_common_parser(default=argparse.SUPPRESS)
 
         self.parser = OxtanArgumentParser(
             prog="oxtan",
@@ -95,6 +104,9 @@ class CommandRegistry:
     def parse_args(self, args: Optional[List[str]] = None) -> Tuple[argparse.Namespace, Optional[Callable[..., int]]]:
         """Parse arguments and resolve runner function."""
         parsed = self.parser.parse_args(args)
+        for flag in ("quiet", "no_color", "debug"):
+            if not hasattr(parsed, flag):
+                setattr(parsed, flag, False)
         cmd_name = parsed.command
         if not cmd_name:
             return parsed, None
