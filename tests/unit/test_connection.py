@@ -209,6 +209,13 @@ def test_execute_query_error_redacts_password(mock_mysql_connector):
         "LOCK TABLES users WRITE",
         "UNLOCK TABLES",
         "CALL mutate_users()",
+        "SELECT 1 /*! INTO OUTFILE '/tmp/x' */",
+        "/*!50000 SET SESSION TRANSACTION READ WRITE */",
+        "SELECT 1; SET GLOBAL max_connections = 1",
+        "DO SLEEP(5)",
+        "PREPARE stmt FROM 'DROP TABLE users'",
+        "EXECUTE stmt",
+        "FLUSH TABLES",
     ],
 )
 def test_execute_query_blocks_file_clauses_in_read_only(mock_mysql_connector, sql):

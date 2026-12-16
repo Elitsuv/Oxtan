@@ -12,14 +12,20 @@ from typing import Any, Dict, Generator, List, Optional, Sequence, Tuple
 from oxtan.core.errors import DatabaseConnectionError, QueryExecutionError
 
 _SQL_STRING_LITERAL_RE = re.compile(r"'(?:\\.|''|[^'])*'|\"(?:\\.|\"\"|[^\"])*\"|`(?:``|[^`])*`")
+_SQL_CONDITIONAL_COMMENT_RE = re.compile(r"/\*!\d*\s*(.*?)\s*\*/", re.DOTALL)
 _SQL_COMMENT_RE = re.compile(r"/\*.*?\*/|--[^\r\n]*|#[^\r\n]*", re.DOTALL)
 _READ_ONLY_FILE_CLAUSE_RE = re.compile(r"\bINTO\s+(?:OUTFILE|DUMPFILE)\b|\bLOAD\s+DATA\b", re.IGNORECASE)
-_READ_ONLY_BLOCKED_STMT_RE = re.compile(r"^\s*(?:SET|LOCK\s+TABLES|UNLOCK\s+TABLES|CALL)\b", re.IGNORECASE)
+_READ_ONLY_BLOCKED_STMT_RE = re.compile(
+    r"(?:^|;)\s*(?:SET|LOCK\s+TABLES|UNLOCK\s+TABLES|CALL|DO|HANDLER|PREPARE|EXECUTE|DEALLOCATE|FLUSH)\b",
+    re.IGNORECASE,
+)
 
 
 def _validate_read_only_sql(sql: str) -> None:
     """Reject file I/O clauses and session/procedural bypasses in read-only mode."""
     stripped_sql = _SQL_STRING_LITERAL_RE.sub(" ", sql)
+    # Unwrap MySQL conditional comments (/*!50000 ... */) before stripping normal comments.
+    stripped_sql = _SQL_CONDITIONAL_COMMENT_RE.sub(r" \1 ", stripped_sql)
     stripped_sql = _SQL_COMMENT_RE.sub(" ", stripped_sql)
     if _READ_ONLY_FILE_CLAUSE_RE.search(stripped_sql):
         raise QueryExecutionError(
