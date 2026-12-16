@@ -9,6 +9,7 @@ from oxtan.core.profiles import ProfileManager
 def setup(parser):
     """Setup arguments for dbs command."""
     parser.description = "List all saved database profiles."
+    parser.add_argument("--format", choices=["table", "json", "csv"], default="table", help="Output format")
 
 
 def run(args, pm: ProfileManager, quiet: bool = False) -> int:
@@ -34,5 +35,5 @@ def run(args, pm: ProfileManager, quiet: bool = False) -> int:
             }
         )
 
-    print_results(["active", "name", "host", "port", "user", "database"], rows, fmt="table", quiet=quiet)
+    print_results(["active", "name", "host", "port", "user", "database"], rows, fmt=args.format, quiet=quiet)
     return 0

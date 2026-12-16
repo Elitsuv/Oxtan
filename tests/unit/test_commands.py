@@ -77,7 +77,7 @@ def test_use_command(test_pm):
 
 
 def test_dbs_command(test_pm):
-    args = argparse.Namespace()
+    args = argparse.Namespace(format="table")
     out = io.StringIO()
     err = io.StringIO()
     with patch("sys.stdout", out), patch("sys.stderr", err):
@@ -304,3 +304,29 @@ def test_about_command(test_pm):
         res = about.run(args, test_pm)
         assert res == 0
     assert f"Oxtan v{__version__}" in out.getvalue()
+
+
+@pytest.mark.parametrize("fmt", ["json", "csv"])
+def test_dbs_format(test_pm, capsys, fmt):
+    import csv
+    import json
+
+    parser = argparse.ArgumentParser()
+    dbs.setup(parser)
+    args = parser.parse_args(["--format", fmt])
+    name, profile = test_pm.get_profile("test_prof")
+    profile = {**profile, "password": "secret_test_password"}
+
+    with patch.object(test_pm, "get_profile", return_value=(name, profile)):
+        assert dbs.run(args, test_pm) == 0
+
+    output = capsys.readouterr().out
+    assert "secret_test_password" not in output
+    assert "password" not in output.lower()
+
+    if fmt == "json":
+        data = json.loads(output)
+        assert "test_prof" in str(data)
+    else:
+        rows = list(csv.DictReader(io.StringIO(output)))
+        assert rows[0]["name"] == "test_prof"
