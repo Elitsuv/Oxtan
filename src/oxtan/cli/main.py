@@ -81,6 +81,8 @@ def main(args: Optional[List[str]] = None) -> int:
         pm = ProfileManager()
         result = run_func(parsed, pm, quiet=parsed.quiet)
         return int(result) if result is not None else 0
+    except BrokenPipeError:
+        return 0
     except KeyboardInterrupt:
         sys.stderr.write("\n")
         return 130

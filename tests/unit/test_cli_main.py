@@ -92,3 +92,12 @@ def test_global_flags_work_before_and_after_subcommand():
     assert parsed_default.quiet is False
     assert parsed_default.no_color is False
     assert parsed_default.debug is False
+
+
+def test_main_broken_pipe_exits_cleanly():
+    registry = build_registry()
+    registry.commands["dbs"] = MagicMock(side_effect=BrokenPipeError)
+
+    with patch("oxtan.cli.main.build_registry", return_value=registry):
+        ret = main(["dbs"])
+        assert ret == 0

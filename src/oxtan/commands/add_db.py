@@ -37,7 +37,13 @@ def run(args, pm: ProfileManager, quiet: bool = False) -> int:
         else:
             password = sys.stdin.readline().rstrip("\r\n")
     else:
-        password = getpass.getpass(f"Enter password for {args.user}@{args.host}: ")
+        try:
+            password = getpass.getpass(f"Enter password for {args.user}@{args.host}: ")
+        except EOFError as e:
+            raise UsageError(
+                "Password input cancelled.",
+                fix_hint="Re-run 'oxtan add-db' and enter a password or press Enter for empty.",
+            ) from e
 
     pm.save_profile(
         name=profile_name,

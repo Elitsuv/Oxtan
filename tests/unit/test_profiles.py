@@ -265,6 +265,37 @@ def test_set_and_delete_profile_validate_name(temp_profile_dir):
         pm.delete_profile("bad name")
 
 
+def test_get_profile_validates_password_type(temp_profile_dir):
+    config_file = os.path.join(temp_profile_dir, "profiles.json")
+    pm = ProfileManager(config_file)
+
+    with open(config_file, "w", encoding="utf-8") as f:
+        json.dump(
+            {
+                "profiles": {
+                    "bad_pw": {"host": "localhost", "port": 3306, "user": "root", "password": 123, "database": "db"}
+                },
+                "active": "bad_pw",
+            },
+            f,
+        )
+    with pytest.raises(ConfigurationError):
+        pm.get_profile("bad_pw")
+
+    with open(config_file, "w", encoding="utf-8") as f:
+        json.dump(
+            {
+                "profiles": {
+                    "none_pw": {"host": "localhost", "port": 3306, "user": "root", "password": None, "database": "db"}
+                },
+                "active": "none_pw",
+            },
+            f,
+        )
+    _, prof = pm.get_profile("none_pw")
+    assert prof["password"] == ""
+
+
 def test_load_profiles_rejects_invalid_profiles_or_active_type(temp_profile_dir):
     config_file = os.path.join(temp_profile_dir, "profiles.json")
     pm = ProfileManager(config_file)
