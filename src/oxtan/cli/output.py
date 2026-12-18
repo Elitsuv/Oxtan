@@ -29,10 +29,12 @@ def _sanitize_csv_value(val: Any) -> Any:
     """Neutralize spreadsheet formula injection (CWE-1236) on string cells."""
     if not isinstance(val, str):
         return val
-    stripped = val.lstrip(" \t\r\n\x00")
-    if val.startswith(_CSV_FORMULA_PREFIXES) or stripped.startswith(("=", "+", "-", "@")):
-        return f"'{val}"
-    return val
+    # Strip NUL bytes because Python 3.10's csv.writer truncates C strings at \x00.
+    cleaned = val.replace("\x00", "")
+    stripped = cleaned.lstrip(" \t\r\n")
+    if cleaned.startswith(_CSV_FORMULA_PREFIXES) or stripped.startswith(("=", "+", "-", "@")):
+        return f"'{cleaned}"
+    return cleaned
 
 
 def truncate_cell(val: Any, max_width: int = 40) -> str:
