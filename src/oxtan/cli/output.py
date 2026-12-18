@@ -86,7 +86,7 @@ def format_table(
     lines = [header_line, separator_line]
 
     if not rows:
-        lines.append(f"({'0 rows'})")
+        lines.append("(0 rows)")
     else:
         for row in rows:
             row_parts = [
@@ -135,7 +135,7 @@ def format_csv(columns: Sequence[str], rows: Sequence[Dict[str, Any]]) -> str:
     return output.getvalue()
 
 
-def safe_write(stream, text: str) -> None:
+def safe_write(stream: Any, text: str) -> None:
     """Write text to stream safely, handling character encoding errors on legacy consoles."""
     try:
         stream.write(text)
@@ -149,8 +149,8 @@ def print_results(
     rows: Sequence[Dict[str, Any]],
     fmt: str = "table",
     quiet: bool = False,
-    out_stream=None,
-    err_stream=None,
+    out_stream: Any = None,
+    err_stream: Any = None,
 ) -> None:
     """Output formatted results to stdout, and row count notes to stderr."""
     out = out_stream or sys.stdout

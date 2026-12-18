@@ -265,6 +265,14 @@ def test_doctor_command_failures(temp_profile_dir, monkeypatch):
         assert res5 == 1
     assert "[FAIL] MySQL Connection: Network down" in out5.getvalue()
 
+    # 6. Quiet suppresses stderr hints
+    err6 = io.StringIO()
+    out6 = io.StringIO()
+    with patch("sys.stdout", out6), patch("sys.stderr", err6):
+        res6 = doctor.run(args, empty_pm, quiet=True)
+        assert res6 == 1
+    assert err6.getvalue() == ""
+
 
 def test_add_db_non_interactive_stdin(test_pm):
     args = argparse.Namespace(

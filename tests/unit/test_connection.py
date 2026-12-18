@@ -3,6 +3,7 @@
 import pytest
 
 from oxtan.core.connection import (
+    collect_rows,
     execute_query,
     get_connection,
 )
@@ -268,3 +269,14 @@ def test_error_with_none_password_does_not_redact_word_none(mock_mysql_connector
         with get_connection(profile):
             pass
     assert "None of the hosts responded" in str(exc_info.value)
+
+
+def test_execute_query_rejects_non_positive_chunk_size():
+    profile = {"host": "localhost", "port": 3306, "user": "root", "password": "", "database": "db"}
+    with pytest.raises(QueryExecutionError, match="Chunk size"):
+        execute_query(profile, "SELECT 1", chunk_size=0)
+
+
+def test_collect_rows_flattens_chunks():
+    assert collect_rows([[{"id": 1}], [{"id": 2}, {"id": 3}]]) == [{"id": 1}, {"id": 2}, {"id": 3}]
+    assert collect_rows([]) == []
