@@ -15,7 +15,7 @@ from typing import Any, Dict, Sequence
 
 _ANSI_ESCAPE_RE = re.compile(r"\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\)|\[[0-9;?]*[ -/]*[@-~])")
 _CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
-_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r", "\n")
 
 
 def _sanitize_terminal_text(text: str) -> str:
@@ -27,7 +27,10 @@ def _sanitize_terminal_text(text: str) -> str:
 
 def _sanitize_csv_value(val: Any) -> Any:
     """Neutralize spreadsheet formula injection (CWE-1236) on string cells."""
-    if isinstance(val, str) and val.startswith(_CSV_FORMULA_PREFIXES):
+    if not isinstance(val, str):
+        return val
+    stripped = val.lstrip(" \t\r\n\x00")
+    if val.startswith(_CSV_FORMULA_PREFIXES) or stripped.startswith(("=", "+", "-", "@")):
         return f"'{val}"
     return val
 

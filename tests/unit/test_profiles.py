@@ -296,6 +296,20 @@ def test_get_profile_validates_password_type(temp_profile_dir):
     assert prof["password"] == ""
 
 
+def test_save_and_load_reject_control_characters_in_fields(temp_profile_dir):
+    config_file = os.path.join(temp_profile_dir, "profiles.json")
+    pm = ProfileManager(config_file)
+
+    with pytest.raises(ConfigurationError, match="control characters"):
+        pm.save_profile("dev", "localhost\x1b[31m", 3306, "root", "", "db")
+
+    with pytest.raises(ConfigurationError, match="control characters"):
+        pm.save_profile("dev", "localhost", 3306, "root\n", "", "db")
+
+    with pytest.raises(ConfigurationError, match="control characters"):
+        pm.save_profile("dev", "localhost", 3306, "root", "", "db\x07")
+
+
 def test_load_profiles_rejects_invalid_profiles_or_active_type(temp_profile_dir):
     config_file = os.path.join(temp_profile_dir, "profiles.json")
     pm = ProfileManager(config_file)

@@ -216,6 +216,10 @@ def test_execute_query_error_redacts_password(mock_mysql_connector):
         "PREPARE stmt FROM 'DROP TABLE users'",
         "EXECUTE stmt",
         "FLUSH TABLES",
+        "LOAD XML INFILE '/etc/passwd' INTO TABLE users",
+        "KILL 123",
+        "SHUTDOWN",
+        "GRANT ALL ON *.* TO 'x'@'%'",
     ],
 )
 def test_execute_query_blocks_file_clauses_in_read_only(mock_mysql_connector, sql):

@@ -167,3 +167,8 @@ def test_format_csv_neutralizes_formula_injection():
     lines = csv_str.strip().split("\n")
     assert lines[1] == "1,'=CMD|'/C calc'!A0,-42"
     assert lines[2] == "2,'+1+1,\"'@SUM(1,2)\""
+
+    spaced = format_csv(["val"], [{"val": " =1+1"}, {"val": "\x00+2"}])
+    spaced_lines = spaced.strip().split("\n")
+    assert spaced_lines[1] == "' =1+1"
+    assert spaced_lines[2] == "'\x00+2"
