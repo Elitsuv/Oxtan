@@ -14,9 +14,10 @@ from oxtan.core.errors import DatabaseConnectionError, QueryExecutionError
 _SQL_STRING_LITERAL_RE = re.compile(r"'(?:\\.|''|[^'])*'|\"(?:\\.|\"\"|[^\"])*\"|`(?:``|[^`])*`")
 _SQL_CONDITIONAL_COMMENT_RE = re.compile(r"/\*!\d*\s*(.*?)\s*\*/", re.DOTALL)
 _SQL_COMMENT_RE = re.compile(r"/\*.*?\*/|--[^\r\n]*|#[^\r\n]*", re.DOTALL)
-_READ_ONLY_FILE_CLAUSE_RE = re.compile(r"\bINTO\s+(?:OUTFILE|DUMPFILE)\b|\bLOAD\s+DATA\b", re.IGNORECASE)
+_READ_ONLY_FILE_CLAUSE_RE = re.compile(r"\bINTO\s+(?:OUTFILE|DUMPFILE)\b|\bLOAD\s+(?:DATA|XML)\b", re.IGNORECASE)
 _READ_ONLY_BLOCKED_STMT_RE = re.compile(
-    r"(?:^|;)\s*(?:SET|LOCK\s+TABLES|UNLOCK\s+TABLES|CALL|DO|HANDLER|PREPARE|EXECUTE|DEALLOCATE|FLUSH)\b",
+    r"(?:^|;)\s*(?:SET|LOCK\s+TABLES|UNLOCK\s+TABLES|CALL|DO|HANDLER|PREPARE|EXECUTE|DEALLOCATE|FLUSH|"
+    r"KILL|SHUTDOWN|RESET|PURGE|INSTALL|UNINSTALL|IMPORT|GRANT|REVOKE)\b",
     re.IGNORECASE,
 )
 

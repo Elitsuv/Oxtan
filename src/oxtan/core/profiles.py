@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from oxtan.core.errors import ConfigurationError, ProfileNotFoundError
 
 _PROFILE_NAME_REGEX = re.compile(r"^[a-zA-Z0-9_-]+$")
+_CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 
 class ProfileManager:
@@ -37,6 +38,8 @@ class ProfileManager:
         try:
             self._ensure_dir()
             parent = os.path.dirname(self.config_path)
+            if os.name == "posix" and parent:
+                os.chmod(parent, 0o700)
             serialized = json.dumps(data, indent=2)
 
             # Create temporary file in same directory for atomic replace
@@ -137,6 +140,14 @@ class ProfileManager:
             )
         return name
 
+    def _validate_text_field(self, value: Any, label: str, hint: str) -> str:
+        """Validate a non-empty profile string field free of control characters."""
+        if not value or not isinstance(value, str) or not value.strip():
+            raise ConfigurationError(f"{label} cannot be empty.", fix_hint=hint)
+        if _CONTROL_CHAR_RE.search(value):
+            raise ConfigurationError(f"{label} contains invalid control characters.", fix_hint=hint)
+        return value.strip()
+
     def _validate_profile_fields(
         self,
         host: Any,
@@ -147,22 +158,15 @@ class ProfileManager:
     ) -> Tuple[str, int, str, str]:
         """Validate required profile connection fields."""
         hint_suffix = f" Re-save with 'oxtan add-db {context_name}'." if context_name else ""
-        if not host or not isinstance(host, str) or not host.strip():
-            raise ConfigurationError("Host cannot be empty.", fix_hint=f"Specify a valid hostname or IP.{hint_suffix}")
+        clean_host = self._validate_text_field(host, "Host", f"Specify a valid hostname or IP.{hint_suffix}")
         if isinstance(port, bool) or not isinstance(port, int) or port < 1 or port > 65535:
             raise ConfigurationError(
                 "Port must be an integer between 1 and 65535.",
                 fix_hint=f"Use port 3306 for MySQL.{hint_suffix}",
             )
-        if not user or not isinstance(user, str) or not user.strip():
-            raise ConfigurationError(
-                "User cannot be empty.", fix_hint=f"Specify a valid database username.{hint_suffix}"
-            )
-        if not database or not isinstance(database, str) or not database.strip():
-            raise ConfigurationError(
-                "Database name cannot be empty.", fix_hint=f"Specify a valid database name.{hint_suffix}"
-            )
-        return host.strip(), port, user.strip(), database.strip()
+        clean_user = self._validate_text_field(user, "User", f"Specify a valid database username.{hint_suffix}")
+        clean_db = self._validate_text_field(database, "Database name", f"Specify a valid database name.{hint_suffix}")
+        return clean_host, port, clean_user, clean_db
 
     def save_profile(
         self,
