@@ -1,5 +1,6 @@
 """Main CLI entrypoint for Oxtan."""
 
+import contextlib
 import sys
 import traceback
 from typing import List, Optional
@@ -40,6 +41,24 @@ def build_registry() -> CommandRegistry:
     return registry
 
 
+def _configure_stdio_streams() -> None:
+    """Configure standard streams for graceful Unicode replacement on legacy consoles."""
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            with contextlib.suppress(Exception):
+                stream.reconfigure(errors="replace")
+
+
+def _write_error(err: Exception, debug: bool) -> None:
+    """Write a formatted CLI error or traceback to stderr."""
+    if debug:
+        traceback.print_exc(file=sys.stderr)
+    elif isinstance(err, OxtanError):
+        sys.stderr.write(f"{err.format_error()}\n")
+    else:
+        sys.stderr.write(f"Error: {err}\nHint: Run with --debug to inspect traceback.\n")
+
+
 def main(args: Optional[List[str]] = None) -> int:
     """Oxtan CLI main function.
 
@@ -53,29 +72,19 @@ def main(args: Optional[List[str]] = None) -> int:
         args = sys.argv[1:]
 
     if not args:
-        print_banner_and_cheatsheet(force=True, stream=sys.stdout)
+        print_banner_and_cheatsheet(stream=sys.stdout)
         return 0
 
-    # Configure standard streams for graceful Unicode replacement on legacy terminals
-    if hasattr(sys.stdout, "reconfigure"):
-        try:
-            sys.stdout.reconfigure(errors="replace")
-        except Exception:
-            pass  # nosec B110
-    if hasattr(sys.stderr, "reconfigure"):
-        try:
-            sys.stderr.reconfigure(errors="replace")
-        except Exception:
-            pass  # nosec B110
+    _configure_stdio_streams()
 
     registry = build_registry()
     debug = "--debug" in args
-    no_color = "--no-color" in args
 
     try:
         parsed, run_func = registry.parse_args(args)
+        debug = bool(parsed.debug)
         if not parsed.command or run_func is None:
-            print_banner_and_cheatsheet(quiet=parsed.quiet, force=False, no_color=no_color, stream=sys.stdout)
+            print_banner_and_cheatsheet(quiet=parsed.quiet, no_color=parsed.no_color, stream=sys.stdout)
             return 0
 
         pm = ProfileManager()
@@ -87,22 +96,10 @@ def main(args: Optional[List[str]] = None) -> int:
         sys.stderr.write("\n")
         return 130
     except UsageError as e:
-        if debug:
-            traceback.print_exc(file=sys.stderr)
-        else:
-            sys.stderr.write(f"{e.format_error()}\n")
+        _write_error(e, debug)
         return 2
-    except OxtanError as e:
-        if debug:
-            traceback.print_exc(file=sys.stderr)
-        else:
-            sys.stderr.write(f"{e.format_error()}\n")
-        return 1
     except Exception as e:
-        if debug:
-            traceback.print_exc(file=sys.stderr)
-        else:
-            sys.stderr.write(f"Error: {e}\nHint: Run with --debug to inspect traceback.\n")
+        _write_error(e, debug)
         return 1
 
 

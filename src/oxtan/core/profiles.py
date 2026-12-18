@@ -4,6 +4,7 @@ Profiles are stored in ~/.oxtan/profiles.json with atomic writes and
 restricted permissions on POSIX systems (0o600).
 """
 
+import contextlib
 import json
 import os
 import re
@@ -21,7 +22,7 @@ _CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
 class ProfileManager:
     """Manages database connection profiles."""
 
-    def __init__(self, config_path: Optional[str] = None):
+    def __init__(self, config_path: Optional[str] = None) -> None:
         if config_path:
             self.config_path = os.path.abspath(os.path.expanduser(config_path))
         else:
@@ -60,10 +61,8 @@ class ProfileManager:
                     os.chmod(self.config_path, 0o600)
             except Exception:
                 if os.path.exists(temp_path):
-                    try:
+                    with contextlib.suppress(OSError):
                         os.remove(temp_path)
-                    except OSError:
-                        pass
                 raise
         except OSError as e:
             raise ConfigurationError(
@@ -71,21 +70,47 @@ class ProfileManager:
                 fix_hint="Check directory permissions or disk space.",
             ) from e
 
+    def _warn_if_permissive_permissions(self) -> None:
+        """Warn on POSIX when profiles.json is readable or writable by group/others."""
+        if os.name != "posix":
+            return
+        try:
+            mode = stat.S_IMODE(os.stat(self.config_path).st_mode)
+        except OSError:
+            return
+        if mode & 0o077:
+            sys.stderr.write(
+                f"Warning: '{self.config_path}' has permissive mode {oct(mode)}. "
+                "Run 'chmod 600' to protect credentials.\n"
+            )
+
+    def _validate_config_structure(self, data: Any) -> Dict[str, Any]:
+        """Validate the top-level JSON structure of profiles.json."""
+        if not isinstance(data, dict):
+            raise ConfigurationError(
+                "Profile configuration must be a JSON object.",
+                fix_hint="Ensure the top-level element in profiles.json is an object.",
+            )
+        data.setdefault("profiles", {})
+        data.setdefault("active", None)
+        if not isinstance(data["profiles"], dict):
+            raise ConfigurationError(
+                "Profile configuration 'profiles' must be a JSON object.",
+                fix_hint="Ensure 'profiles' in profiles.json is a JSON object.",
+            )
+        if data["active"] is not None and not isinstance(data["active"], str):
+            raise ConfigurationError(
+                "Profile configuration 'active' must be a string or null.",
+                fix_hint="Ensure 'active' in profiles.json is a profile name or null.",
+            )
+        return data
+
     def load_profiles(self) -> Dict[str, Any]:
         """Load profiles from disk. Returns empty structure if file does not exist."""
         if not os.path.exists(self.config_path):
             return {"profiles": {}, "active": None}
 
-        if os.name == "posix":
-            try:
-                mode = stat.S_IMODE(os.stat(self.config_path).st_mode)
-                if mode & 0o077:
-                    sys.stderr.write(
-                        f"Warning: '{self.config_path}' has permissive mode {oct(mode)}. "
-                        "Run 'chmod 600' to protect credentials.\n"
-                    )
-            except OSError:
-                pass  # nosec B110
+        self._warn_if_permissive_permissions()
 
         try:
             with open(self.config_path, "r", encoding="utf-8") as f:
@@ -101,25 +126,7 @@ class ProfileManager:
                 fix_hint="Check file read permissions.",
             ) from e
 
-        if not isinstance(data, dict):
-            raise ConfigurationError(
-                "Profile configuration must be a JSON object.",
-                fix_hint="Ensure the top-level element in profiles.json is an object.",
-            )
-
-        data.setdefault("profiles", {})
-        data.setdefault("active", None)
-        if not isinstance(data["profiles"], dict):
-            raise ConfigurationError(
-                "Profile configuration 'profiles' must be a JSON object.",
-                fix_hint="Ensure 'profiles' in profiles.json is a JSON object.",
-            )
-        if data["active"] is not None and not isinstance(data["active"], str):
-            raise ConfigurationError(
-                "Profile configuration 'active' must be a string or null.",
-                fix_hint="Ensure 'active' in profiles.json is a profile name or null.",
-            )
-        return data
+        return self._validate_config_structure(data)
 
     def validate_profile_name(self, name: str) -> str:
         """Validate profile name format."""

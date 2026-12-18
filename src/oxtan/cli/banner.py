@@ -6,6 +6,7 @@ Respects NO_COLOR.
 
 import os
 import sys
+from typing import Any
 
 from oxtan import __version__
 from oxtan.cli.output import safe_write
@@ -41,38 +42,31 @@ Options:
 """
 
 
-def should_suppress_banner(quiet: bool = False, force: bool = False, stream=None) -> bool:
+def should_suppress_banner(quiet: bool = False, stream: Any = None) -> bool:
     """Determine whether banner/doodle should be suppressed."""
     if quiet:
         return True
     target = stream or sys.stderr
     # The doodle never appears when piped or redirected
-    if not hasattr(target, "isatty") or not target.isatty():
-        return True
-    return False
+    return not hasattr(target, "isatty") or not target.isatty()
 
 
-def is_color_enabled(no_color_flag: bool = False, stream=None) -> bool:
+def is_color_enabled(no_color_flag: bool = False, stream: Any = None) -> bool:
     """Check if color is enabled (respects NO_COLOR env var and --no-color flag)."""
-    if no_color_flag:
-        return False
-    if "NO_COLOR" in os.environ and os.environ["NO_COLOR"].strip() != "":
+    if no_color_flag or os.environ.get("NO_COLOR", "").strip():
         return False
     target = stream or sys.stderr
-    if not hasattr(target, "isatty") or not target.isatty():
-        return False
-    return True
+    return hasattr(target, "isatty") and bool(target.isatty())
 
 
 def print_banner_and_cheatsheet(
     quiet: bool = False,
-    force: bool = False,
     no_color: bool = False,
-    stream=None,
+    stream: Any = None,
 ) -> None:
     """Print the ASCII doodle and cheat sheet."""
     target = stream or sys.stderr
-    if should_suppress_banner(quiet=quiet, force=force, stream=target):
+    if should_suppress_banner(quiet=quiet, stream=target):
         return
 
     color = is_color_enabled(no_color_flag=no_color, stream=target)

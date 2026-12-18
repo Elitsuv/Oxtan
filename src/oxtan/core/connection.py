@@ -7,7 +7,7 @@ stale-connection error handling, and chunked cursor streaming.
 import re
 import time
 from contextlib import contextmanager
-from typing import Any, Dict, Generator, List, Optional, Sequence, Tuple
+from typing import Any, Dict, Generator, Iterable, List, Optional, Sequence, Tuple
 
 from oxtan.core.errors import DatabaseConnectionError, QueryExecutionError
 
@@ -61,7 +61,6 @@ def _map_mysql_error(error: Exception, profile: Dict[str, Any]) -> DatabaseConne
             fix_hint="Verify username and password using 'oxtan add-db'.",
         )
 
-    # 2003 / 2002: Can't connect to server
     if errno in (2002, 2003):
         host = profile.get("host", "")
         port = profile.get("port", 3306)
@@ -70,7 +69,6 @@ def _map_mysql_error(error: Exception, profile: Dict[str, Any]) -> DatabaseConne
             fix_hint="Ensure MySQL is running and network/firewall allows access.",
         )
 
-    # 1049: Unknown database
     if errno == 1049:
         database = profile.get("database", "")
         return DatabaseConnectionError(
@@ -78,14 +76,12 @@ def _map_mysql_error(error: Exception, profile: Dict[str, Any]) -> DatabaseConne
             fix_hint="Verify database name or create it in MySQL.",
         )
 
-    # 2006, 2013: Server gone away / lost connection
     if errno in (2006, 2013):
         return DatabaseConnectionError(
             "MySQL connection was lost or timed out.",
             fix_hint="Check server health and network stability.",
         )
 
-    # Generic connection error
     return DatabaseConnectionError(
         f"Database connection error: {err_msg}",
         fix_hint="Check server status and connection credentials.",
@@ -142,6 +138,14 @@ def get_connection(
                 pass  # nosec B110
 
 
+def collect_rows(chunks: Iterable[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+    """Flatten streamed query chunks into a list of row dicts."""
+    rows: List[Dict[str, Any]] = []
+    for chunk in chunks:
+        rows.extend(chunk)
+    return rows
+
+
 def execute_query(
     profile: Dict[str, Any],
     sql: str,
@@ -154,6 +158,11 @@ def execute_query(
     Returns:
         (column_names, chunk_generator)
     """
+    if chunk_size < 1:
+        raise QueryExecutionError(
+            "Chunk size must be a positive integer.",
+            fix_hint="Pass chunk_size >= 1.",
+        )
     if read_only:
         _validate_read_only_sql(sql)
 
@@ -162,27 +171,26 @@ def execute_query(
         try:
             cursor.execute(sql, tuple(params) if params else None)
 
-            # If not a result-producing statement (e.g. UPDATE, INSERT)
             if cursor.description is None:
                 if not read_only:
                     conn.commit()
                 rowcount = cursor.rowcount
 
-                def empty_gen():
+                def _affected_rows_chunks() -> Generator[List[Dict[str, Any]], None, None]:
                     yield [{"affected_rows": rowcount}]
 
-                return ["affected_rows"], empty_gen()
+                return ["affected_rows"], _affected_rows_chunks()
 
             column_names = [col[0] for col in cursor.description]
 
-            def row_chunks():
+            def _fetch_chunks() -> Generator[List[Dict[str, Any]], None, None]:
                 while True:
                     rows = cursor.fetchmany(chunk_size)
                     if not rows:
                         break
                     yield rows
 
-            all_chunks = list(row_chunks())
+            all_chunks = list(_fetch_chunks())
             return column_names, (c for c in all_chunks)
         except Exception as e:
             if not read_only:

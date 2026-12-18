@@ -1,18 +1,19 @@
 """dbs command: list saved database profiles."""
 
+import argparse
 import sys
 
 from oxtan.cli.output import print_results
 from oxtan.core.profiles import ProfileManager
 
 
-def setup(parser):
+def setup(parser: argparse.ArgumentParser) -> None:
     """Setup arguments for dbs command."""
     parser.description = "List all saved database profiles."
     parser.add_argument("--format", choices=["table", "json", "csv"], default="table", help="Output format")
 
 
-def run(args, pm: ProfileManager, quiet: bool = False) -> int:
+def run(args: argparse.Namespace, pm: ProfileManager, quiet: bool = False) -> int:
     """Execute dbs command."""
     active = pm.get_active_profile()
     profiles = pm.list_profiles()

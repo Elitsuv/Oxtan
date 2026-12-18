@@ -1,5 +1,6 @@
 """add-db command: add a new database connection profile."""
 
+import argparse
 import getpass
 import os
 import sys
@@ -8,7 +9,7 @@ from oxtan.core.errors import UsageError
 from oxtan.core.profiles import ProfileManager
 
 
-def setup(parser):
+def setup(parser: argparse.ArgumentParser) -> None:
     """Setup arguments for add-db command."""
     parser.description = "Add a new database connection profile."
     parser.add_argument("name", nargs="?", default=None, help="Profile name (e.g. dev, staging, prod)")
@@ -19,7 +20,24 @@ def setup(parser):
     parser.add_argument("--database", required=True, help="Database name")
 
 
-def run(args, pm: ProfileManager, quiet: bool = False) -> int:
+def _read_password(user: str, host: str) -> str:
+    """Read password from interactive prompt, or OXTAN_PASSWORD/stdin in non-TTY mode."""
+    if not sys.stdin.isatty():
+        env_pass = os.environ.get("OXTAN_PASSWORD")
+        if env_pass is not None:
+            return env_pass
+        return sys.stdin.readline().rstrip("\r\n")
+
+    try:
+        return getpass.getpass(f"Enter password for {user}@{host}: ")
+    except EOFError as e:
+        raise UsageError(
+            "Password input cancelled.",
+            fix_hint="Re-run 'oxtan add-db' and enter a password or press Enter for empty.",
+        ) from e
+
+
+def run(args: argparse.Namespace, pm: ProfileManager, quiet: bool = False) -> int:
     """Execute add-db command."""
     profile_name = getattr(args, "name", None) or getattr(args, "flag_name", None)
     if not profile_name:
@@ -28,22 +46,7 @@ def run(args, pm: ProfileManager, quiet: bool = False) -> int:
             fix_hint="Provide a profile name, e.g. 'oxtan add-db dev --database mydb'.",
         )
 
-    password = ""  # nosec B105
-    # For non-interactive use (CI/scripts) allow OXTAN_PASSWORD env var ONLY when there is no TTY
-    if not sys.stdin.isatty():
-        env_pass = os.environ.get("OXTAN_PASSWORD")
-        if env_pass is not None:
-            password = env_pass
-        else:
-            password = sys.stdin.readline().rstrip("\r\n")
-    else:
-        try:
-            password = getpass.getpass(f"Enter password for {args.user}@{args.host}: ")
-        except EOFError as e:
-            raise UsageError(
-                "Password input cancelled.",
-                fix_hint="Re-run 'oxtan add-db' and enter a password or press Enter for empty.",
-            ) from e
+    password = _read_password(args.user, args.host)
 
     pm.save_profile(
         name=profile_name,
