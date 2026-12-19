@@ -8,6 +8,7 @@ from oxtan.core.errors import UsageError
 
 COMMAND_DESCRIPTIONS = {
     "add-db": "Add a new database connection profile",
+    "remove-db": "Remove a saved database connection profile",
     "use": "Set the active database connection profile",
     "dbs": "List all saved database profiles",
     "current": "Show the current active connection profile",

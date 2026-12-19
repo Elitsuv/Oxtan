@@ -16,6 +16,7 @@ from oxtan.commands import (
     doctor,
     peek,
     query,
+    remove_db,
     schema,
     tables,
     use,
@@ -28,6 +29,7 @@ def build_registry() -> CommandRegistry:
     """Build and populate the command registry."""
     registry = CommandRegistry()
     registry.register("add-db", add_db.setup, add_db.run)
+    registry.register("remove-db", remove_db.setup, remove_db.run)
     registry.register("use", use.setup, use.run)
     registry.register("dbs", dbs.setup, dbs.run)
     registry.register("current", current.setup, current.run)

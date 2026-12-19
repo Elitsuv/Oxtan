@@ -17,6 +17,7 @@ from oxtan.commands import (
     doctor,
     peek,
     query,
+    remove_db,
     schema,
     tables,
     use,
@@ -66,6 +67,32 @@ def test_add_db_env_password_non_interactive(test_pm):
 
     _, prof = test_pm.get_profile("ci_prof")
     assert prof["password"] == "env_password_secret"
+
+
+def test_remove_db_inactive_profile(test_pm, capsys):
+    test_pm.save_profile("other", "localhost", 3306, "user", "", "db")
+    assert remove_db.run(argparse.Namespace(name="other"), test_pm) == 0
+    assert test_pm.list_profiles() == ["test_prof"]
+    assert test_pm.get_active_profile() == "test_prof"
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert "Removed profile 'other'" in captured.err
+
+
+def test_remove_db_active_profile_quiet(test_pm, capsys):
+    test_pm.save_profile("other", "localhost", 3306, "user", "", "db")
+    assert remove_db.run(argparse.Namespace(name="test_prof"), test_pm, quiet=True) == 0
+    assert test_pm.list_profiles() == ["other"]
+    assert test_pm.get_active_profile() is None
+    assert capsys.readouterr() == ("", "")
+
+
+def test_remove_db_missing_profile(test_pm):
+    with pytest.raises(ProfileNotFoundError, match="missing") as exc:
+        remove_db.run(argparse.Namespace(name="missing"), test_pm)
+    assert "oxtan dbs" in exc.value.fix_hint
+    assert test_pm.list_profiles() == ["test_prof"]
+    assert test_pm.get_active_profile() == "test_prof"
 
 
 def test_use_command(test_pm):

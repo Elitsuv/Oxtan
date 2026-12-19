@@ -92,6 +92,7 @@ def test_cli_help():
     "cmd",
     [
         "add-db",
+        "remove-db",
         "use",
         "dbs",
         "current",
@@ -122,7 +123,7 @@ def test_usage_error_exit_code_2_on_invalid_command():
 
 
 def test_usage_error_exit_code_2_on_missing_required_args():
-    for cmd in ["schema", "count", "peek", "use"]:
+    for cmd in ["schema", "count", "peek", "use", "remove-db"]:
         proc = run_cli(cmd)
         assert proc.returncode == 2
         assert "Error:" in proc.stderr
@@ -143,6 +144,15 @@ def test_runtime_error_exit_code_1_clean_error():
         assert proc.returncode == 1
         assert "No active database profile selected" in proc.stderr
         assert "Traceback" not in proc.stderr
+
+
+def test_remove_db_missing_profile(tmp_path):
+    proc = run_cli("remove-db", "absent", env={"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)})
+    assert proc.returncode == 1
+    assert proc.stdout == ""
+    assert "Profile 'absent' not found" in proc.stderr
+    assert "oxtan dbs" in proc.stderr
+    assert "Traceback" not in proc.stderr
 
 
 def test_debug_flag_shows_traceback():
