@@ -22,6 +22,7 @@ CHEAT_SHEET = f"""Oxtan v{__version__} - Fast, safe command-line tool for MySQL
 
 Commands:
   add-db <name>          Save a database connection profile
+  remove-db <name>       Remove a saved connection profile
   use <name>             Switch the active database profile
   dbs                    List all saved connection profiles
   current                Show active connection profile

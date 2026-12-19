@@ -102,6 +102,7 @@ oxtan query "UPDATE users SET active = 0 WHERE id = 42" --write
 | Command | Alias | Description | Output Formats |
 | :--- | :--- | :--- | :--- |
 | `add-db` | - | Save a MySQL connection profile | - |
+| `remove-db <name>` | - | Remove a local profile and clear the active selection if it was active | - |
 | `use` | - | Switch the active connection profile | - |
 | `dbs` | - | List all saved database profiles | table, json, csv |
 | `current` | - | Display currently active profile | text |
