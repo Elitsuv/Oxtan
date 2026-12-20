@@ -1,0 +1,220 @@
+name: Issue Triage Commenter
+
+on:
+  issues:
+    types: [opened, edited, labeled, unlabeled]
+
+permissions:
+  issues: write
+
+jobs:
+  triage:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Auto-label and update triage summary
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issue = context.payload.issue;
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const title = issue.title || '';
+            const body = issue.body || '';
+            const text = `${title}\n${body}`.toLowerCase();
+
+            const existingLabels = new Set((issue.labels || []).map((l) => l.name));
+            const labelsToAdd = new Set();
+
+            // 1. Auto-classify type & domain only on issue open
+            if (context.payload.action === 'opened') {
+              const typeRules = [
+                { label: 'ox: security', re: /^(security|sec)(\(|:)|sql injection|read-only bypass|vulnerability|cve\b/i },
+                { label: 'ox: bug', re: /^(fix|bug)(\(|:)|traceback|crash|exception|error:|broken/i },
+                { label: 'ox: feat', re: /^(feat|feature)(\(|:)|feature request|add support/i },
+                { label: 'ox: perf', re: /^(perf)(\(|:)|memory|slow|stream(ing)?\b|latency/i },
+                { label: 'ox: docs', re: /^(docs?)(\(|:)|readme|documentation|user guide/i },
+                { label: 'ox: refactor', re: /^(refactor)(\(|:)/i },
+                { label: 'ox: test', re: /^(test)(\(|:)/i },
+                { label: 'ox: chore', re: /^(chore|ci)(\(|:)/i },
+              ];
+              const domainRules = [
+                { label: 'ox: mysql', re: /\b(mysql|sql|query|cursor|connection|read-only|load data)\b/i },
+                { label: 'ox: profiles', re: /\b(profile|profiles\.json|add-db|remove-db|use\b|dbs\b|current\b)\b/i },
+                { label: 'ox: output', re: /\b(csv|json|table|ansi|color|format|stdout|stderr|pipe)\b/i },
+                { label: 'ox: ci', re: /\b(ci|cd|workflow|github actions|bandit|mypy|ruff|pytest|pip-audit)\b/i },
+                { label: 'ox: cli', re: /\b(cli|flag|arg|argparse|subcommand|banner|doctor|peek|schema|count|--[a-z])/i },
+              ];
+
+              const hasType = [...existingLabels].some((l) =>
+                ['ox: bug', 'ox: feat', 'ox: security', 'ox: docs', 'ox: perf', 'ox: refactor', 'ox: test', 'ox: chore'].includes(l),
+              );
+              if (!hasType) {
+                const matchedType = typeRules.find((r) => r.re.test(title) || (r.label !== 'ox: chore' && r.re.test(text)));
+                labelsToAdd.add(matchedType ? matchedType.label : 'ox: triage');
+              }
+
+              for (const rule of domainRules) {
+                if (!existingLabels.has(rule.label) && rule.re.test(text)) {
+                  labelsToAdd.add(rule.label);
+                }
+              }
+
+              if (labelsToAdd.size > 0) {
+                await github.rest.issues.addLabels({
+                  owner,
+                  repo,
+                  issue_number: issue.number,
+                  labels: [...labelsToAdd],
+                });
+                for (const l of labelsToAdd) existingLabels.add(l);
+              }
+            }
+
+            const allLabels = [...existingLabels];
+
+            // 2. Check for potential leaked credentials (never echo matched value!)
+            const leakDetected =
+              /mysql:\/\/[^:\s]+:[^@\s]+@/i.test(body) ||
+              /OXTAN_PASSWORD\s*=\s*['"]?(?!(\s|$|<|example|placeholder|secret_|\*{3}))[^\s'"]{4,}/i.test(body);
+
+            // Auto-label everyone's issues, but only post the greeting/triage comment for non-owners
+            // (unless a possible leaked credential is detected).
+            const isOwner = issue.user?.login?.toLowerCase() === owner.toLowerCase();
+            if (isOwner && !leakDetected) {
+              return;
+            }
+
+            // 3. Find possible related open issues by keyword overlap
+            const stopWords = new Set(['the', 'and', 'for', 'with', 'from', 'that', 'this', 'when', 'add', 'fix', 'bug', 'feat', 'chore', 'cli', 'oxtan', 'command', 'issue', 'not', 'are', 'but', 'have']);
+            const tokens = new Set(
+              title
+                .toLowerCase()
+                .replace(/[^a-z0-9\s-]/g, ' ')
+                .split(/\s+/)
+                .filter((w) => w.length >= 4 && !stopWords.has(w)),
+            );
+
+            let related = [];
+            if (tokens.size > 0) {
+              const { data: openIssues } = await github.rest.issues.listForRepo({
+                owner,
+                repo,
+                state: 'open',
+                per_page: 30,
+              });
+              related = openIssues
+                .filter((i) => !i.pull_request && i.number !== issue.number)
+                .map((i) => {
+                  const otherWords = i.title.toLowerCase().replace(/[^a-z0-9\s-]/g, ' ').split(/\s+/);
+                  const score = otherWords.filter((w) => tokens.has(w)).length;
+                  return { number: i.number, title: i.title, score };
+                })
+                .filter((r) => r.score >= 2)
+                .sort((a, b) => b.score - a.score)
+                .slice(0, 3);
+            }
+
+            // 4. Bug-report completeness hints
+            const isBug = existingLabels.has('ox: bug');
+            const missing = [];
+            if (isBug) {
+              if (!/\b0\.\d+\.\d+\b|oxtan --version/i.test(body)) missing.push('Oxtan version (`oxtan --version`)');
+              if (!/python\s*3\.\d+|linux|windows|macos|ubuntu|wsl/i.test(body)) missing.push('Python / OS environment');
+              if (!/repro|steps|command|`oxtan/i.test(body)) missing.push('Minimal reproduction command');
+            }
+
+            // 5. Build summary table
+            const bySet = (allowed) => {
+              const found = allLabels.filter((l) => allowed.includes(l));
+              return found.length > 0 ? found.map((l) => `\`${l}\``).join(', ') : '_Pending_';
+            };
+            const priority = allLabels.filter((l) => l.startsWith('ox: P')).map((l) => `\`${l}\``).join(', ') || '_Unassigned_';
+            const status = allLabels.filter((l) => ['ox: triage', 'ox: confirmed', 'ox: in-progress', 'ox: blocked'].includes(l)).map((l) => `\`${l}\``).join(', ') || '_Open_';
+            const isSecurity = existingLabels.has('ox: security') || existingLabels.has('ox: P0-critical');
+            const isGoodFirst = existingLabels.has('good first issue');
+
+            const author = issue.user?.login ? `[@${issue.user.login}](https://github.com/${issue.user.login})` : 'there';
+
+            let greeting;
+            if (leakDetected) {
+              greeting = [
+                '> [!CAUTION]',
+                `> Hi ${author} — a possible credential was detected in this issue. Please edit the description to remove any real password or DSN and rotate it if exposed.`,
+              ];
+            } else if (isSecurity) {
+              greeting = [
+                '> [!CAUTION]',
+                `> Hi ${author}, thanks for flagging a security-related issue. Please avoid posting exploit details or private credentials publicly — see [SECURITY.md](https://github.com/${owner}/${repo}/blob/main/SECURITY.md) for private reporting.`,
+              ];
+            } else if (isGoodFirst) {
+              greeting = [
+                '> [!TIP]',
+                `> Hi ${author} — this issue is scoped as a **good first issue** and ready for contributors. Comment below if you'd like to pick it up!`,
+              ];
+            } else {
+              greeting = [
+                `Hi ${author}, thanks for opening **#${issue.number}**!`,
+                '',
+                'This issue has been logged and auto-triaged below. Feel free to edit the description if you have extra context or reproduction steps to share.',
+              ];
+            }
+
+            const notes = [];
+            if (missing.length > 0) {
+              notes.push('', '#### Helpful Details to Add', ...missing.map((m) => `- [ ] ${m}`));
+            }
+            if (related.length > 0) {
+              notes.push('', '#### Possibly Related Issues', ...related.map((r) => `- #${r.number} — ${r.title}`));
+            }
+
+            const marker = '<!-- oxtan-issue-triage -->';
+            const commentBody = [
+              marker,
+              ...greeting,
+              '',
+              '| Field | Value |',
+              '| :--- | :--- |',
+              `| Type | ${bySet(['ox: bug', 'ox: feat', 'ox: security', 'ox: docs', 'ox: perf', 'ox: refactor', 'ox: test', 'ox: chore'])} |`,
+              `| Area | ${bySet(['ox: cli', 'ox: mysql', 'ox: profiles', 'ox: output', 'ox: ci'])} |`,
+              `| Priority | ${priority} |`,
+              `| Status | ${status} |`,
+              ...notes,
+              '',
+              '<details>',
+              '<summary>Contributor quick checks</summary>',
+              '',
+              '```bash',
+              'ruff check src/ tests/',
+              'ruff format --check src/ tests/',
+              'mypy src/',
+              'bandit -r src/',
+              'pytest tests/unit tests/cli --cov=oxtan --cov-fail-under=90',
+              '```',
+              '',
+              '</details>',
+              '',
+              `<sub><a href="https://github.com/${owner}/${repo}/blob/main/CONTRIBUTING.md">Contributing</a> · <a href="https://github.com/${owner}/${repo}/blob/main/SECURITY.md">Security Policy</a></sub>`,
+            ].join('\n');
+
+            const { data: comments } = await github.rest.issues.listComments({
+              owner,
+              repo,
+              issue_number: issue.number,
+            });
+            const existing = comments.find((c) => c.user?.type === 'Bot' && c.body?.includes(marker));
+
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner,
+                repo,
+                comment_id: existing.id,
+                body: commentBody,
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner,
+                repo,
+                issue_number: issue.number,
+                body: commentBody,
+              });
+            }
