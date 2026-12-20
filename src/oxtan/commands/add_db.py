@@ -5,7 +5,7 @@ import getpass
 import os
 import sys
 
-from oxtan.core.errors import UsageError
+from oxtan.core.errors import ConfigurationError, UsageError
 from oxtan.core.profiles import ProfileManager
 
 
@@ -46,16 +46,27 @@ def run(args: argparse.Namespace, pm: ProfileManager, quiet: bool = False) -> in
             fix_hint="Provide a profile name, e.g. 'oxtan add-db dev --database mydb'.",
         )
 
-    password = _read_password(args.user, args.host)
+    try:
+        valid_name, clean_host, clean_port, clean_user, clean_db = pm.validate_profile(
+            name=profile_name,
+            host=args.host,
+            port=args.port,
+            user=args.user,
+            database=args.database,
+        )
+    except ConfigurationError as e:
+        raise UsageError(e.message, fix_hint=e.fix_hint) from e
+
+    password = _read_password(clean_user, clean_host)
 
     pm.save_profile(
-        name=profile_name,
-        host=args.host,
-        port=args.port,
-        user=args.user,
+        name=valid_name,
+        host=clean_host,
+        port=clean_port,
+        user=clean_user,
         password=password,
-        database=args.database,
+        database=clean_db,
     )
     if not quiet:
-        sys.stderr.write(f"Saved profile '{profile_name}'.\n")
+        sys.stderr.write(f"Saved profile '{valid_name}'.\n")
     return 0

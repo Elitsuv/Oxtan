@@ -175,6 +175,19 @@ class ProfileManager:
         clean_db = self._validate_text_field(database, "Database name", f"Specify a valid database name.{hint_suffix}")
         return clean_host, port, clean_user, clean_db
 
+    def validate_profile(
+        self,
+        name: str,
+        host: Any,
+        port: Any,
+        user: Any,
+        database: Any,
+    ) -> Tuple[str, str, int, str, str]:
+        """Validate profile name and connection fields without writing to disk."""
+        valid_name = self.validate_profile_name(name)
+        clean_host, clean_port, clean_user, clean_db = self._validate_profile_fields(host, port, user, database)
+        return valid_name, clean_host, clean_port, clean_user, clean_db
+
     def save_profile(
         self,
         name: str,
