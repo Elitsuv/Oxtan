@@ -365,3 +365,18 @@ def test_dbs_format(test_pm, capsys, fmt):
     else:
         rows = list(csv.DictReader(io.StringIO(output)))
         assert rows[0]["name"] == "test_prof"
+
+
+def test_add_db_validates_before_password_prompt(test_pm):
+    bad_args = argparse.Namespace(
+        name="bad_port",
+        host="localhost",
+        port=0,
+        user="root",
+        database="mydb",
+    )
+    with patch("sys.stdin.isatty", return_value=True):
+        with patch("getpass.getpass") as mock_getpass:
+            with pytest.raises(UsageError, match="Port"):
+                add_db.run(bad_args, test_pm)
+            mock_getpass.assert_not_called()
