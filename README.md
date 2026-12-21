@@ -11,12 +11,12 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License" /></a>
   <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.10%2B-brightgreen.svg" alt="Python Version" /></a>
-  <img src="https://img.shields.io/badge/release-v0.1.2-blue.svg" alt="Release v0.1.2" />
+  <img src="https://img.shields.io/badge/release-v0.1.3-blue.svg" alt="Release v0.1.3" />
 </p>
 
 ---
 
-> **Release `v0.1.2`:** Early `0.1.x` release series; bug reports and feedback are welcome.
+> **Release `v0.1.3`:** Early `0.1.x` release series; bug reports and feedback are welcome.
 
 OxtanDB is a small Python CLI wrapper for inspecting, querying, and managing MySQL databases, built on top of `mysql-connector-python`. It saves named connection profiles locally, keeps queries read-only unless explicitly overridden, and separates `stdout` data from `stderr` diagnostics so results pipe cleanly into tools like `jq` and `cut`.
 
@@ -116,7 +116,7 @@ oxtan query "UPDATE users SET active = 0 WHERE id = 42" --write
 
 ### Global Flags
 
-- `--version`: Show tool version (`oxtan 0.1.2`) and exit.
+- `--version`: Show tool version (`oxtan 0.1.3`) and exit.
 - `--quiet`: Suppress banners, hints, and row counts.
 - `--no-color`: Disable ANSI color codes (also respected via `NO_COLOR`).
 - `--debug`: Show full Python tracebacks on errors (default prints one error line and a hint).

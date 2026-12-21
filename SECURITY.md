@@ -12,8 +12,8 @@ OxtanDB is a command-line MySQL client designed to be **read-only by default** a
 
 | Version | Supported |
 | :--- | :--- |
-| `0.1.2` (latest `0.1.x`) | Yes |
-| `< 0.1.2` (`0.1.0-beta`, `0.1.1`) | No — please upgrade to `0.1.2` |
+| `0.1.3` (latest `0.1.x`) | Yes |
+| `< 0.1.3` (`0.1.0-beta`–`0.1.2`) | No — please upgrade to `0.1.3` |
 
 ---
 
