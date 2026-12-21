@@ -13,12 +13,18 @@ def setup(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--format", choices=["table", "json", "csv"], default="table", help="Output format")
 
 
+_COLUMNS = ("active", "name", "host", "port", "user", "database")
+
+
 def run(args: argparse.Namespace, pm: ProfileManager, quiet: bool = False) -> int:
     """Execute dbs command."""
+    fmt = getattr(args, "format", "table")
     active = pm.get_active_profile()
     profiles = pm.list_profiles()
     if not profiles:
-        if not quiet:
+        if fmt in ("json", "csv"):
+            print_results(_COLUMNS, [], fmt=fmt, quiet=quiet)
+        elif not quiet:
             sys.stderr.write("No profiles saved yet. Use 'oxtan add-db <name>' to add one.\n")
         return 0
 
@@ -36,5 +42,5 @@ def run(args: argparse.Namespace, pm: ProfileManager, quiet: bool = False) -> in
             }
         )
 
-    print_results(["active", "name", "host", "port", "user", "database"], rows, fmt=args.format, quiet=quiet)
+    print_results(_COLUMNS, rows, fmt=fmt, quiet=quiet)
     return 0

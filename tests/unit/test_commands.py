@@ -116,12 +116,26 @@ def test_dbs_command(test_pm):
 
 def test_dbs_empty(temp_profile_dir):
     pm = ProfileManager(os.path.join(temp_profile_dir, "empty.json"))
-    args = argparse.Namespace()
+    args = argparse.Namespace(format="table")
     err = io.StringIO()
     with patch("sys.stderr", err):
         res = dbs.run(args, pm)
         assert res == 0
     assert "No profiles saved yet" in err.getvalue()
+
+
+def test_dbs_empty_json_and_csv(temp_profile_dir, capsys):
+    pm = ProfileManager(os.path.join(temp_profile_dir, "empty.json"))
+
+    assert dbs.run(argparse.Namespace(format="json"), pm) == 0
+    captured_json = capsys.readouterr()
+    assert captured_json.out.strip() == "[]"
+    assert captured_json.err == ""
+
+    assert dbs.run(argparse.Namespace(format="csv"), pm) == 0
+    captured_csv = capsys.readouterr()
+    assert captured_csv.out.strip() == "active,name,host,port,user,database"
+    assert captured_csv.err == ""
 
 
 def test_current_command(test_pm):
