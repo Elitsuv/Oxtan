@@ -187,6 +187,25 @@ def test_stdout_stderr_separation():
         assert "test_db" in proc_cur.stdout
 
 
+def test_add_db_rejects_conflicting_profile_names(tmp_path):
+    fake_home = {"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
+    proc = run_cli("add-db", "prod", "--name", "dev", "--database", "mydb", env=fake_home, input_text="\n")
+
+    assert proc.returncode == 2
+    assert "Conflicting profile names" in proc.stderr
+    assert "Pass the profile name once" in proc.stderr
+    assert proc.stdout == ""
+    assert not (tmp_path / ".oxtan" / "profiles.json").exists()
+
+
+def test_add_db_still_accepts_matching_names(tmp_path):
+    fake_home = {"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
+    proc = run_cli("add-db", "dev", "--name", "dev", "--database", "mydb", env=fake_home, input_text="\n")
+
+    assert proc.returncode == 0
+    assert "Saved profile 'dev'" in proc.stderr
+
+
 def test_empty_password_allowed():
     with tempfile.TemporaryDirectory() as tmp_dir:
         fake_home = {"HOME": tmp_dir, "USERPROFILE": tmp_dir}
