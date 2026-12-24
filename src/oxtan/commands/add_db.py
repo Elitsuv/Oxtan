@@ -39,7 +39,14 @@ def _read_password(user: str, host: str) -> str:
 
 def run(args: argparse.Namespace, pm: ProfileManager, quiet: bool = False) -> int:
     """Execute add-db command."""
-    profile_name = getattr(args, "name", None) or getattr(args, "flag_name", None)
+    positional_name = getattr(args, "name", None)
+    flag_name = getattr(args, "flag_name", None)
+    if positional_name is not None and flag_name is not None and positional_name != flag_name:
+        raise UsageError(
+            "Conflicting profile names were provided.",
+            fix_hint="Pass the profile name once, either as a positional argument or with --name.",
+        )
+    profile_name = positional_name or flag_name
     if not profile_name:
         raise UsageError(
             "Profile name is required.",
