@@ -29,6 +29,7 @@ def mock_mysql_connector(monkeypatch):
 
     mock_driver.connect.return_value = mock_conn
     mock_conn.cursor.return_value = mock_cursor
+    mock_driver.constants.ClientFlag.MULTI_STATEMENTS = 65536
 
     mock_mysql_pkg = MagicMock()
     mock_mysql_pkg.connector = mock_driver
