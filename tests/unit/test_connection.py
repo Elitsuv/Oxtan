@@ -36,6 +36,7 @@ def test_get_connection_success(mock_mysql_connector):
         database="my_db",
         connection_timeout=10,
         allow_local_infile=False,
+        client_flags=[-65536],
     )
     mock_conn.close.assert_called_once()
 
@@ -206,6 +207,12 @@ def test_execute_query_error_redacts_password(mock_mysql_connector):
         "LOAD /*bypass*/ DATA INFILE '/etc/passwd' INTO TABLE users",
         "SELECT * FROM users INTO -- comment\nOUTFILE '/tmp/out.csv'",
         "SET SESSION TRANSACTION READ WRITE",
+        "START TRANSACTION READ WRITE",
+        "START TRANSACTION READ WRITE; DELETE FROM users; COMMIT",
+        "BEGIN",
+        "COMMIT",
+        "ROLLBACK",
+        "XA START 'tx1'",
         "/*c*/ SET GLOBAL max_connections = 1",
         "LOCK TABLES users WRITE",
         "UNLOCK TABLES",

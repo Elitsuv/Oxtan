@@ -16,7 +16,8 @@ _SQL_CONDITIONAL_COMMENT_RE = re.compile(r"/\*!\d*\s*(.*?)\s*\*/", re.DOTALL)
 _SQL_COMMENT_RE = re.compile(r"/\*.*?\*/|--[^\r\n]*|#[^\r\n]*", re.DOTALL)
 _READ_ONLY_FILE_CLAUSE_RE = re.compile(r"\bINTO\s+(?:OUTFILE|DUMPFILE)\b|\bLOAD\s+(?:DATA|XML)\b", re.IGNORECASE)
 _READ_ONLY_BLOCKED_STMT_RE = re.compile(
-    r"(?:^|;)\s*(?:SET|LOCK\s+TABLES|UNLOCK\s+TABLES|CALL|DO|HANDLER|PREPARE|EXECUTE|DEALLOCATE|FLUSH|"
+    r"(?:^|;)\s*(?:SET|START\s+TRANSACTION|BEGIN|COMMIT|ROLLBACK|XA|LOCK\s+TABLES|UNLOCK\s+TABLES|"
+    r"CALL|DO|HANDLER|PREPARE|EXECUTE|DEALLOCATE|FLUSH|"
     r"KILL|SHUTDOWN|RESET|PURGE|INSTALL|UNINSTALL|IMPORT|GRANT|REVOKE)\b",
     re.IGNORECASE,
 )
@@ -35,7 +36,8 @@ def _validate_read_only_sql(sql: str) -> None:
         )
     if _READ_ONLY_BLOCKED_STMT_RE.search(stripped_sql):
         raise QueryExecutionError(
-            "Session-modifying or procedural statements (SET, LOCK/UNLOCK TABLES, CALL) are blocked in read-only mode.",
+            "Session-modifying, transaction-control, or procedural statements "
+            "(SET, START TRANSACTION, LOCK/UNLOCK TABLES, CALL) are blocked in read-only mode.",
             fix_hint="Use --write to allow state-changing statements.",
         )
 
@@ -118,6 +120,7 @@ def get_connection(
             database=profile.get("database"),
             connection_timeout=timeout,
             allow_local_infile=False,
+            client_flags=[-mysql.connector.constants.ClientFlag.MULTI_STATEMENTS],
         )
     except Exception as e:
         raise _map_mysql_error(e, profile) from e

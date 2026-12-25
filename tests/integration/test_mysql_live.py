@@ -119,6 +119,15 @@ def test_mysql_live_roundtrip(tmp_path: pytest.TempPathFactory) -> None:
         res = run_oxtan("query", "UPDATE _oxtan_live_test SET val = 50 WHERE name = 'dave'")
         assert res.returncode == 1
         assert "read-only" in res.stderr.lower() or "read only" in res.stderr.lower()
+
+        # 11. Multi-statement transaction read-write bypass blocked without --write
+        res = run_oxtan("query", "START TRANSACTION READ WRITE; DELETE FROM _oxtan_live_test; COMMIT")
+        assert res.returncode == 1
+        assert "read-only" in res.stderr.lower() or "read only" in res.stderr.lower()
+
+        res = run_oxtan("count", "_oxtan_live_test")
+        assert res.returncode == 0
+        assert "4" in res.stdout
     finally:
         with get_connection(profile, read_only=False) as conn:
             with conn.cursor() as cur:
