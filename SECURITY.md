@@ -12,8 +12,8 @@ OxtanDB is a command-line MySQL client designed to be **read-only by default** a
 
 | Version | Supported |
 | :--- | :--- |
-| `0.1.3` (latest `0.1.x`) | Yes |
-| `< 0.1.3` (`0.1.0-beta`–`0.1.2`) | No — please upgrade to `0.1.3` |
+| `0.1.4` (latest `0.1.x`) | Yes |
+| `< 0.1.4` (`0.1.0-beta`–`0.1.3`) | No — please upgrade to `0.1.4` (fixes read-only multi-statement bypass) |
 
 ---
 
@@ -35,7 +35,7 @@ When reporting, include:
 
 Oxtan enforces the following controls by design:
 
-- **Read-only query default:** `oxtan query` runs with `SET SESSION TRANSACTION READ ONLY`, sets `allow_local_infile=False`, unwraps conditional comments (`/*!...*/`), strips comments/literals, and blocks `INTO OUTFILE`/`DUMPFILE`, `LOAD DATA`, `SET`, `LOCK/UNLOCK TABLES`, `CALL`, `DO`, `HANDLER`, `PREPARE`, `EXECUTE`, `DEALLOCATE`, and `FLUSH` unless `--write` is explicitly passed.
+- **Read-only query default:** `oxtan query` runs with `SET SESSION TRANSACTION READ ONLY`, sets `allow_local_infile=False`, disables `MULTI_STATEMENTS` via `client_flags`, unwraps conditional comments (`/*!...*/`), strips comments/literals, and blocks `INTO OUTFILE`/`DUMPFILE`, `LOAD DATA`, `SET`, `START TRANSACTION`, `BEGIN`, `COMMIT`, `ROLLBACK`, `XA`, `LOCK/UNLOCK TABLES`, `CALL`, `DO`, `HANDLER`, `PREPARE`, `EXECUTE`, `DEALLOCATE`, and `FLUSH` unless `--write` is explicitly passed.
 - **Identifier & parameter safety:** Structured commands (`schema`, `peek`, `count`) validate table/column names against `^[a-zA-Z0-9_]+\Z` (max 64 chars) before backtick-quoting, and bind values via `%s` placeholders.
 - **Credential protection:** There is no `--password` CLI flag; passwords are read via `getpass` (or `OXTAN_PASSWORD` / `stdin` only in non-TTY mode), written atomically with `0o600` permissions on POSIX, and scrubbed from driver error messages.
 - **Output sanitization:** Table headers and cell values strip ANSI escape sequences and ASCII control characters; CSV string cells/headers neutralize spreadsheet formula triggers (`=`, `+`, `-`, `@`, `\t`, `\r`).
