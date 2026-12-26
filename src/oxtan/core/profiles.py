@@ -292,7 +292,7 @@ class ProfileManager:
                     f"Failed to store password in OS keyring for '{valid_name}': {e}",
                     fix_hint="Verify your OS keyring backend is unlocked, or omit --keyring.",
                 ) from e
-            entry["password_source"] = "keyring"
+            entry["password_source"] = "keyring"  # nosec B105
         else:
             entry["password"] = password
 
@@ -353,7 +353,7 @@ class ProfileManager:
         result = dict(raw_profile)
         result.update(ssl_opts)
         password_source = raw_profile.get("password_source")
-        if password_source == "keyring":
+        if password_source == "keyring":  # nosec B105
             keyring = _load_keyring()
             try:
                 secret = keyring.get_password(_KEYRING_SERVICE, target_name)
