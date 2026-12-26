@@ -146,6 +146,17 @@ def test_runtime_error_exit_code_1_clean_error():
         assert "Traceback" not in proc.stderr
 
 
+@pytest.mark.parametrize("args", [("--quiet", "current"), ("current", "--quiet")])
+def test_quiet_suppresses_runtime_error_hint(tmp_path, args):
+    fake_home = {"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
+    verbose = run_cli("current", env=fake_home)
+    quiet = run_cli(*args, env=fake_home)
+    assert verbose.returncode == quiet.returncode == 1
+    assert verbose.stdout == quiet.stdout == ""
+    assert "Hint:" in verbose.stderr
+    assert quiet.stderr.strip() == "Error: No active database profile selected."
+
+
 def test_remove_db_missing_profile(tmp_path):
     proc = run_cli("remove-db", "absent", env={"HOME": str(tmp_path), "USERPROFILE": str(tmp_path)})
     assert proc.returncode == 1

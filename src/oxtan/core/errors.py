@@ -11,9 +11,9 @@ class OxtanError(Exception):
         self.message = message
         self.fix_hint = fix_hint or ""
 
-    def format_error(self) -> str:
-        """Format the error as a clean single line with fix hint."""
-        if self.fix_hint:
+    def format_error(self, *, include_hint: bool = True) -> str:
+        """Format the error with an optional fix hint."""
+        if include_hint and self.fix_hint:
             return f"Error: {self.message}\nHint: {self.fix_hint}"
         return f"Error: {self.message}"
 
