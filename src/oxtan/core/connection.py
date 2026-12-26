@@ -14,6 +14,10 @@ from oxtan.core.errors import DatabaseConnectionError, QueryExecutionError
 _SQL_STRING_LITERAL_RE = re.compile(r"'(?:\\.|''|[^'])*'|\"(?:\\.|\"\"|[^\"])*\"|`(?:``|[^`])*`")
 _SQL_CONDITIONAL_COMMENT_RE = re.compile(r"/\*!\d*\s*(.*?)\s*\*/", re.DOTALL)
 _SQL_COMMENT_RE = re.compile(r"/\*.*?\*/|--[^\r\n]*|#[^\r\n]*", re.DOTALL)
+_READ_ONLY_ALLOWED_STMT_RE = re.compile(
+    r"^\s*(?:SELECT|SHOW|DESCRIBE|DESC|EXPLAIN|WITH)\b",
+    re.IGNORECASE,
+)
 _READ_ONLY_FILE_CLAUSE_RE = re.compile(r"\bINTO\s+(?:OUTFILE|DUMPFILE)\b|\bLOAD\s+(?:DATA|XML)\b", re.IGNORECASE)
 _READ_ONLY_BLOCKED_STMT_RE = re.compile(
     r"(?:^|;)\s*(?:SET|START\s+TRANSACTION|BEGIN|COMMIT|ROLLBACK|XA|LOCK\s+TABLES|UNLOCK\s+TABLES|"
@@ -24,20 +28,31 @@ _READ_ONLY_BLOCKED_STMT_RE = re.compile(
 
 
 def _validate_read_only_sql(sql: str) -> None:
-    """Reject file I/O clauses and session/procedural bypasses in read-only mode."""
+    """Enforce single-statement read-only allowlist and block unsafe clauses."""
     stripped_sql = _SQL_STRING_LITERAL_RE.sub(" ", sql)
     # Unwrap MySQL conditional comments (/*!50000 ... */) before stripping normal comments.
     stripped_sql = _SQL_CONDITIONAL_COMMENT_RE.sub(r" \1 ", stripped_sql)
     stripped_sql = _SQL_COMMENT_RE.sub(" ", stripped_sql)
-    if _READ_ONLY_FILE_CLAUSE_RE.search(stripped_sql):
+    normalized_sql = stripped_sql.strip().rstrip(";").strip()
+    if ";" in normalized_sql:
+        raise QueryExecutionError(
+            "Multiple SQL statements are blocked in read-only mode.",
+            fix_hint="Run one statement at a time, or use --write if intended.",
+        )
+    if _READ_ONLY_FILE_CLAUSE_RE.search(normalized_sql):
         raise QueryExecutionError(
             "File export/import clauses (INTO OUTFILE/DUMPFILE, LOAD DATA) are blocked in read-only mode.",
             fix_hint="Use --write to allow file operations.",
         )
-    if _READ_ONLY_BLOCKED_STMT_RE.search(stripped_sql):
+    if _READ_ONLY_BLOCKED_STMT_RE.search(normalized_sql):
         raise QueryExecutionError(
             "Session-modifying, transaction-control, or procedural statements "
             "(SET, START TRANSACTION, LOCK/UNLOCK TABLES, CALL) are blocked in read-only mode.",
+            fix_hint="Use --write to allow state-changing statements.",
+        )
+    if not normalized_sql or not _READ_ONLY_ALLOWED_STMT_RE.match(normalized_sql):
+        raise QueryExecutionError(
+            "Only SELECT, SHOW, DESCRIBE, EXPLAIN, and WITH queries are allowed in read-only mode.",
             fix_hint="Use --write to allow state-changing statements.",
         )
 
@@ -95,6 +110,7 @@ def get_connection(
     profile: Dict[str, Any],
     read_only: bool = False,
     timeout: int = 10,
+    read_timeout: int = 30,
 ) -> Generator[Any, None, None]:
     """Context manager yielding a live MySQL connection.
 
@@ -119,6 +135,7 @@ def get_connection(
             password=profile.get("password", ""),
             database=profile.get("database"),
             connection_timeout=timeout,
+            read_timeout=read_timeout,
             allow_local_infile=False,
             client_flags=[-mysql.connector.constants.ClientFlag.MULTI_STATEMENTS],
         )
@@ -149,18 +166,16 @@ def collect_rows(chunks: Iterable[List[Dict[str, Any]]]) -> List[Dict[str, Any]]
     return rows
 
 
-def execute_query(
+@contextmanager
+def stream_query(
     profile: Dict[str, Any],
     sql: str,
     params: Optional[Sequence[Any]] = None,
     read_only: bool = True,
     chunk_size: int = 1000,
-) -> Tuple[List[str], Generator[List[Dict[str, Any]], None, None]]:
-    """Execute a query and stream results in chunks.
-
-    Returns:
-        (column_names, chunk_generator)
-    """
+    read_timeout: int = 30,
+) -> Generator[Tuple[List[str], Generator[List[Dict[str, Any]], None, None]], None, None]:
+    """Execute a query and stream result chunks while keeping the cursor alive."""
     if chunk_size < 1:
         raise QueryExecutionError(
             "Chunk size must be a positive integer.",
@@ -169,7 +184,7 @@ def execute_query(
     if read_only:
         _validate_read_only_sql(sql)
 
-    with get_connection(profile, read_only=read_only) as conn:
+    with get_connection(profile, read_only=read_only, read_timeout=read_timeout) as conn:
         cursor = conn.cursor(dictionary=True)
         try:
             cursor.execute(sql, tuple(params) if params else None)
@@ -182,7 +197,8 @@ def execute_query(
                 def _affected_rows_chunks() -> Generator[List[Dict[str, Any]], None, None]:
                     yield [{"affected_rows": rowcount}]
 
-                return ["affected_rows"], _affected_rows_chunks()
+                yield ["affected_rows"], _affected_rows_chunks()
+                return
 
             column_names = [col[0] for col in cursor.description]
 
@@ -193,8 +209,7 @@ def execute_query(
                         break
                     yield rows
 
-            all_chunks = list(_fetch_chunks())
-            return column_names, (c for c in all_chunks)
+            yield column_names, _fetch_chunks()
         except Exception as e:
             if not read_only:
                 try:
@@ -215,6 +230,31 @@ def execute_query(
             ) from e
         finally:
             cursor.close()
+
+
+def execute_query(
+    profile: Dict[str, Any],
+    sql: str,
+    params: Optional[Sequence[Any]] = None,
+    read_only: bool = True,
+    chunk_size: int = 1000,
+    read_timeout: int = 30,
+) -> Tuple[List[str], Generator[List[Dict[str, Any]], None, None]]:
+    """Execute a query and return buffered chunks.
+
+    Note: buffers all fetched chunks before closing the connection.
+    Prefer ``stream_query()`` for large result sets.
+    """
+    with stream_query(
+        profile,
+        sql,
+        params=params,
+        read_only=read_only,
+        chunk_size=chunk_size,
+        read_timeout=read_timeout,
+    ) as (column_names, chunks):
+        all_chunks = list(chunks)
+    return column_names, (c for c in all_chunks)
 
 
 def test_connection(profile: Dict[str, Any]) -> Tuple[bool, str, float]:

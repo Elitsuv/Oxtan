@@ -4,8 +4,8 @@ import argparse
 import sys
 from typing import Optional
 
-from oxtan.cli.output import print_results
-from oxtan.core.connection import collect_rows, execute_query
+from oxtan.cli.output import stream_results
+from oxtan.core.connection import stream_query
 from oxtan.core.errors import UsageError
 from oxtan.core.profiles import ProfileManager
 
@@ -46,6 +46,6 @@ def run(args: argparse.Namespace, pm: ProfileManager, quiet: bool = False) -> in
         sys.stderr.write("Operation cancelled.\n")
         return 0
 
-    cols, chunks = execute_query(prof, args.sql, params=args.param, read_only=not args.write)
-    print_results(cols, collect_rows(chunks), fmt=args.format, quiet=quiet)
+    with stream_query(prof, args.sql, params=args.param, read_only=not args.write) as (cols, chunks):
+        stream_results(cols, chunks, fmt=args.format, quiet=quiet)
     return 0

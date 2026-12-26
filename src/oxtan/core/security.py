@@ -135,7 +135,23 @@ def build_where_clause(where: Optional[Union[Dict[str, Any], Tuple[str, Sequence
             )
         fragment_clean = sql_fragment.strip()
         if not fragment_clean:
+            if params_seq:
+                raise SecurityError(
+                    "WHERE tuple has parameters but an empty SQL fragment.",
+                    fix_hint="Remove unused parameters or provide a condition with %s placeholders.",
+                )
             return "", []
+        if any(token in fragment_clean for token in (";", "--", "/*", "*/", "#", "\x00")):
+            raise SecurityError(
+                "WHERE tuple SQL fragment cannot contain statement terminators, comments, or NUL bytes.",
+                fix_hint="Prefer a dict WHERE clause or pass a clean parameterized predicate.",
+            )
+        placeholder_count = fragment_clean.count("%s")
+        if placeholder_count != len(params_seq):
+            raise SecurityError(
+                f"WHERE tuple placeholder count ({placeholder_count}) does not match parameters ({len(params_seq)}).",
+                fix_hint="Provide exactly one parameter per %s placeholder.",
+            )
         return f" WHERE {fragment_clean}", list(params_seq)
 
     raise SecurityError(
