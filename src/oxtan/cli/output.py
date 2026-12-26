@@ -11,7 +11,7 @@ import io
 import json
 import re
 import sys
-from typing import Any, Dict, Sequence
+from typing import Any, Dict, Iterable, List, Sequence
 
 _ANSI_ESCAPE_RE = re.compile(r"\x1b(?:\][^\x07\x1b]*(?:\x07|\x1b\\)|\[[0-9;?]*[ -/]*[@-~])")
 _CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
@@ -167,3 +167,68 @@ def print_results(
             row_count = len(rows)
             label = "1 row" if row_count == 1 else f"{row_count} rows"
             safe_write(err, f"({label})\n")
+
+
+def stream_results(
+    columns: Sequence[str],
+    chunks: Iterable[Sequence[Dict[str, Any]]],
+    fmt: str = "table",
+    quiet: bool = False,
+    out_stream: Any = None,
+    err_stream: Any = None,
+) -> None:
+    """Stream formatted query results chunk-by-chunk for csv/json output.
+
+    Table output collects rows so column widths remain aligned.
+    """
+    out = out_stream or sys.stdout
+    err = err_stream or sys.stderr
+    fmt_clean = fmt.lower().strip()
+
+    if fmt_clean == "csv":
+        cols = list(columns)
+        buf = io.StringIO()
+        writer = csv.writer(buf, lineterminator="\n")
+        writer.writerow([_sanitize_csv_value(col) for col in cols])
+        safe_write(out, buf.getvalue())
+        for chunk in chunks:
+            for row in chunk:
+                buf.seek(0)
+                buf.truncate(0)
+                row_vals = []
+                for col in cols:
+                    val = row.get(col)
+                    if val is None:
+                        row_vals.append("")
+                    elif isinstance(val, (bytes, bytearray)):
+                        row_vals.append(f"<blob: {len(val)} bytes>")
+                    else:
+                        row_vals.append(_sanitize_csv_value(val))
+                writer.writerow(row_vals)
+                safe_write(out, buf.getvalue())
+        return
+
+    if fmt_clean == "json":
+
+        def json_default(obj: Any) -> Any:
+            if isinstance(obj, (bytes, bytearray)):
+                return f"<blob: {len(obj)} bytes>"
+            return str(obj)
+
+        first = True
+        safe_write(out, "[")
+        for chunk in chunks:
+            for row in chunk:
+                if first:
+                    safe_write(out, "\n  ")
+                    first = False
+                else:
+                    safe_write(out, ",\n  ")
+                safe_write(out, json.dumps(row, default=json_default))
+        safe_write(out, "]\n" if first else "\n]\n")
+        return
+
+    rows: List[Dict[str, Any]] = []
+    for chunk in chunks:
+        rows.extend(chunk)
+    print_results(columns, rows, fmt=fmt_clean, quiet=quiet, out_stream=out, err_stream=err)

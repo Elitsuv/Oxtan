@@ -135,3 +135,13 @@ def test_build_where_clause_rejects_raw_strings_and_invalid():
     # Reject malformed tuple
     with pytest.raises(SecurityError):
         build_where_clause(("only_one_element",))
+
+    # Reject unsafe tokens and mismatched placeholder counts in tuple fragments
+    with pytest.raises(SecurityError):
+        build_where_clause(("id = %s; DROP TABLE users", [1]))
+    with pytest.raises(SecurityError):
+        build_where_clause(("id = %s -- bypass", [1]))
+    with pytest.raises(SecurityError):
+        build_where_clause(("id = %s AND name = %s", [1]))
+    with pytest.raises(SecurityError):
+        build_where_clause(("", [1]))

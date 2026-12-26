@@ -10,6 +10,7 @@ from oxtan.cli.output import (
     format_table,
     print_results,
     safe_write,
+    stream_results,
     truncate_cell,
 )
 
@@ -140,6 +141,38 @@ def test_print_results_to_streams():
     print_results(columns, rows, fmt="table", quiet=True, out_stream=out_q, err_stream=err_q)
     assert "alice" in out_q.getvalue()
     assert err_q.getvalue() == ""
+
+
+def test_stream_results_csv_and_json_and_table():
+    columns = ["id", "name", "raw"]
+    chunks = [
+        [{"id": 1, "name": "=SUM(A1)", "raw": b"\x01\x02"}],
+        [{"id": 2, "name": None, "raw": "ok"}],
+    ]
+
+    out_csv = io.StringIO()
+    stream_results(columns, chunks, fmt="csv", out_stream=out_csv)
+    csv_text = out_csv.getvalue()
+    assert csv_text.startswith("id,name,raw\n")
+    assert "'=SUM(A1)" in csv_text
+    assert "<blob: 2 bytes>" in csv_text
+
+    out_json = io.StringIO()
+    stream_results(columns, chunks, fmt="json", out_stream=out_json)
+    json_text = out_json.getvalue()
+    assert json_text.startswith("[\n")
+    assert json_text.endswith("\n]\n")
+    assert "<blob: 2 bytes>" in json_text
+
+    out_empty_json = io.StringIO()
+    stream_results(columns, [], fmt="json", out_stream=out_empty_json)
+    assert out_empty_json.getvalue() == "[]\n"
+
+    out_table = io.StringIO()
+    err_table = io.StringIO()
+    stream_results(columns, chunks, fmt="table", quiet=False, out_stream=out_table, err_stream=err_table)
+    assert "ok" in out_table.getvalue()
+    assert "(2 rows)\n" in err_table.getvalue()
 
 
 def test_format_table_sanitizes_column_headers():

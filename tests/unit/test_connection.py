@@ -6,6 +6,7 @@ from oxtan.core.connection import (
     collect_rows,
     execute_query,
     get_connection,
+    stream_query,
 )
 from oxtan.core.connection import (
     test_connection as run_doctor_test_connection,
@@ -35,6 +36,7 @@ def test_get_connection_success(mock_mysql_connector):
         password="secret_password",
         database="my_db",
         connection_timeout=10,
+        read_timeout=30,
         allow_local_infile=False,
         client_flags=[-65536],
     )
@@ -86,16 +88,25 @@ def test_execute_query_select(mock_mysql_connector):
 
 
 def test_execute_query_modifying_blocked_in_read_only(mock_mysql_connector):
+    profile = {"host": "localhost", "port": 3306, "user": "root", "password": "", "database": "db"}
+
+    with pytest.raises(QueryExecutionError) as exc_info:
+        execute_query(profile, "INSERT INTO users (name) VALUES ('Charlie')", read_only=True)
+    assert "read-only mode" in str(exc_info.value).lower()
+    assert "--write" in exc_info.value.fix_hint
+
+
+def test_execute_query_driver_read_only_violation_mapped(mock_mysql_connector):
     mock_driver, mock_conn, mock_cursor = mock_mysql_connector
     profile = {"host": "localhost", "port": 3306, "user": "root", "password": "", "database": "db"}
 
     mock_cursor.execute.side_effect = [
         None,  # SET SESSION TRANSACTION READ ONLY succeeds
-        Exception("1792 (25006): Cannot execute statement in a READ ONLY transaction."),  # INSERT fails
+        Exception("1792 (25006): Cannot execute statement in a READ ONLY transaction."),
     ]
 
     with pytest.raises(QueryExecutionError) as exc_info:
-        execute_query(profile, "INSERT INTO users (name) VALUES ('Charlie')", read_only=True)
+        execute_query(profile, "SELECT mutate_users()", read_only=True)
     assert "read-only mode" in str(exc_info.value).lower()
     assert "--write" in exc_info.value.fix_hint
 
@@ -227,6 +238,14 @@ def test_execute_query_error_redacts_password(mock_mysql_connector):
         "LOAD XML INFILE '/etc/passwd' INTO TABLE users",
         "KILL 123",
         "SHUTDOWN",
+        "SELECT 1; SELECT 2",
+        "UPDATE users SET name='x'",
+        "DELETE FROM users",
+        "ALTER TABLE users ADD COLUMN x INT",
+        "DROP TABLE users",
+        "CREATE TABLE t (id INT)",
+        "TRUNCATE TABLE users",
+        "   ",
         "GRANT ALL ON *.* TO 'x'@'%'",
     ],
 )
@@ -282,6 +301,48 @@ def test_execute_query_rejects_non_positive_chunk_size():
     profile = {"host": "localhost", "port": 3306, "user": "root", "password": "", "database": "db"}
     with pytest.raises(QueryExecutionError, match="Chunk size"):
         execute_query(profile, "SELECT 1", chunk_size=0)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        "SELECT 1",
+        "SELECT 'a;b' AS txt;",
+        "SHOW TABLES",
+        "DESCRIBE users",
+        "DESC users",
+        "EXPLAIN SELECT * FROM users",
+        "WITH cte AS (SELECT 1 AS n) SELECT * FROM cte",
+    ],
+)
+def test_execute_query_allows_read_only_allowlist(mock_mysql_connector, sql):
+    mock_driver, mock_conn, mock_cursor = mock_mysql_connector
+    profile = {"host": "localhost", "port": 3306, "user": "root", "password": "", "database": "db"}
+    mock_cursor.description = [("n",)]
+    mock_cursor.fetchmany.side_effect = [[{"n": 1}], []]
+
+    cols, chunks = execute_query(profile, sql, read_only=True)
+    assert cols == ["n"]
+    assert list(chunks) == [[{"n": 1}]]
+
+
+def test_stream_query_yields_lazily_and_closes_resources(mock_mysql_connector):
+    mock_driver, mock_conn, mock_cursor = mock_mysql_connector
+    profile = {"host": "localhost", "port": 3306, "user": "root", "password": "", "database": "db"}
+    mock_cursor.description = [("id",)]
+    mock_cursor.fetchmany.side_effect = [[{"id": 1}], [{"id": 2}], []]
+
+    with stream_query(profile, "SELECT id FROM users", chunk_size=1) as (cols, chunks):
+        assert cols == ["id"]
+        assert mock_cursor.fetchmany.call_count == 0
+        first = next(chunks)
+        assert first == [{"id": 1}]
+        assert mock_cursor.fetchmany.call_count == 1
+        second = next(chunks)
+        assert second == [{"id": 2}]
+        assert list(chunks) == []
+
+    mock_conn.close.assert_called_once()
 
 
 def test_collect_rows_flattens_chunks():

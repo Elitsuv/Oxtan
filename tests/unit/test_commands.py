@@ -214,9 +214,19 @@ def test_count_command(test_pm, monkeypatch):
     assert out.getvalue().strip() == "42"
 
 
+def _mock_stream_query(cols, chunks):
+    from contextlib import contextmanager
+
+    @contextmanager
+    def _cm(*args, **kwargs):
+        yield cols, iter(chunks)
+
+    return _cm
+
+
 def test_query_command_read_only(test_pm, monkeypatch):
-    mock_execute = MagicMock(return_value=(["val"], [[{"val": 100}]]))
-    monkeypatch.setattr("oxtan.commands.query.execute_query", mock_execute)
+    mock_stream = MagicMock(side_effect=_mock_stream_query(["val"], [[{"val": 100}]]))
+    monkeypatch.setattr("oxtan.commands.query.stream_query", mock_stream)
 
     args = argparse.Namespace(sql="SELECT 100 AS val", write=False, yes=False, param=[], format="table")
     out = io.StringIO()
@@ -224,12 +234,12 @@ def test_query_command_read_only(test_pm, monkeypatch):
         res = query.run(args, test_pm)
         assert res == 0
     assert "100" in out.getvalue()
-    mock_execute.assert_called_with(test_pm.get_profile()[1], "SELECT 100 AS val", params=[], read_only=True)
+    mock_stream.assert_called_with(test_pm.get_profile()[1], "SELECT 100 AS val", params=[], read_only=True)
 
 
 def test_query_command_write_confirmation(test_pm, monkeypatch):
-    mock_execute = MagicMock(return_value=(["affected_rows"], [[{"affected_rows": 1}]]))
-    monkeypatch.setattr("oxtan.commands.query.execute_query", mock_execute)
+    mock_stream = MagicMock(side_effect=_mock_stream_query(["affected_rows"], [[{"affected_rows": 1}]]))
+    monkeypatch.setattr("oxtan.commands.query.stream_query", mock_stream)
 
     # Confirmed with 'yes'
     args = argparse.Namespace(sql="DELETE FROM users WHERE id=1", write=True, yes=False, param=[], format="table")
@@ -237,9 +247,7 @@ def test_query_command_write_confirmation(test_pm, monkeypatch):
         with patch("builtins.input", return_value="y"):
             res = query.run(args, test_pm)
             assert res == 0
-    mock_execute.assert_called_with(
-        test_pm.get_profile()[1], "DELETE FROM users WHERE id=1", params=[], read_only=False
-    )
+    mock_stream.assert_called_with(test_pm.get_profile()[1], "DELETE FROM users WHERE id=1", params=[], read_only=False)
 
     # Cancelled with 'no'
     err = io.StringIO()
@@ -334,8 +342,8 @@ def test_add_db_non_interactive_stdin(test_pm):
 
 
 def test_query_non_interactive_write_with_yes(test_pm, monkeypatch):
-    mock_execute = MagicMock(return_value=(["affected_rows"], [[{"affected_rows": 5}]]))
-    monkeypatch.setattr("oxtan.commands.query.execute_query", mock_execute)
+    mock_stream = MagicMock(side_effect=_mock_stream_query(["affected_rows"], [[{"affected_rows": 5}]]))
+    monkeypatch.setattr("oxtan.commands.query.stream_query", mock_stream)
 
     args = argparse.Namespace(sql="UPDATE users SET active=1", write=True, yes=True, param=[], format="table")
     out = io.StringIO()
