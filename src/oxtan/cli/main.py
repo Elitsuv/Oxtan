@@ -51,14 +51,16 @@ def _configure_stdio_streams() -> None:
                 stream.reconfigure(errors="replace")
 
 
-def _write_error(err: Exception, debug: bool) -> None:
+def _write_error(err: Exception, debug: bool, quiet: bool) -> None:
     """Write a formatted CLI error or traceback to stderr."""
     if debug:
         traceback.print_exc(file=sys.stderr)
     elif isinstance(err, OxtanError):
-        sys.stderr.write(f"{err.format_error()}\n")
+        sys.stderr.write(f"{err.format_error(include_hint=not quiet)}\n")
     else:
-        sys.stderr.write(f"Error: {err}\nHint: Run with --debug to inspect traceback.\n")
+        sys.stderr.write(f"Error: {err}\n")
+        if not quiet:
+            sys.stderr.write("Hint: Run with --debug to inspect traceback.\n")
 
 
 def main(args: Optional[List[str]] = None) -> int:
@@ -81,10 +83,12 @@ def main(args: Optional[List[str]] = None) -> int:
 
     registry = build_registry()
     debug = "--debug" in args
+    quiet = False
 
     try:
         parsed, run_func = registry.parse_args(args)
         debug = bool(parsed.debug)
+        quiet = bool(parsed.quiet)
         if not parsed.command or run_func is None:
             print_banner_and_cheatsheet(quiet=parsed.quiet, no_color=parsed.no_color, stream=sys.stdout)
             return 0
@@ -98,10 +102,10 @@ def main(args: Optional[List[str]] = None) -> int:
         sys.stderr.write("\n")
         return 130
     except UsageError as e:
-        _write_error(e, debug)
+        _write_error(e, debug, quiet)
         return 2
     except Exception as e:
-        _write_error(e, debug)
+        _write_error(e, debug, quiet)
         return 1
 
 
