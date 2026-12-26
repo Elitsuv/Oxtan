@@ -16,7 +16,7 @@
 
 ---
 
-> **Release `v0.1.5`:** Final `0.1.x` hardening release — read-only allowlist, query timeout, true CSV/JSON streaming, optional OS keyring storage, and TLS/SSL profile options. Always connect with a `SELECT`-only database user when inspecting important databases.
+> **Release `v0.1.5`:** Hardening release — read-only allowlist, query timeout, true CSV/JSON streaming, optional OS keyring storage, and TLS/SSL profile options. Always connect with a `SELECT`-only database user when inspecting important databases.
 
 OxtanDB is a small Python CLI wrapper for inspecting, querying, and managing MySQL databases, built on top of `mysql-connector-python`. It saves named connection profiles locally, keeps queries read-only unless explicitly overridden, and separates `stdout` data from `stderr` diagnostics so results pipe cleanly into tools like `jq` and `cut`.
 
