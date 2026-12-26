@@ -18,6 +18,30 @@ def setup(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--port", type=int, default=3306, help="Database port (default: 3306)")
     parser.add_argument("--user", default="root", help="Database user (default: root)")
     parser.add_argument("--database", required=True, help="Database name")
+    parser.add_argument(
+        "--keyring",
+        action="store_true",
+        help="Store password in the OS keyring instead of profiles.json (requires 'keyring' package)",
+    )
+    parser.add_argument("--ssl-ca", default=None, help="Path to CA certificate for TLS verification")
+    parser.add_argument(
+        "--ssl-verify-cert",
+        action="store_true",
+        default=None,
+        help="Verify server TLS certificate",
+    )
+    parser.add_argument(
+        "--ssl-verify-identity",
+        action="store_true",
+        default=None,
+        help="Verify server hostname matches TLS certificate",
+    )
+    parser.add_argument(
+        "--ssl-disabled",
+        action="store_true",
+        default=None,
+        help="Disable TLS encryption for this profile (not recommended for remote hosts)",
+    )
 
 
 def _read_password(user: str, host: str) -> str:
@@ -53,6 +77,12 @@ def run(args: argparse.Namespace, pm: ProfileManager, quiet: bool = False) -> in
             fix_hint="Provide a profile name, e.g. 'oxtan add-db dev --database mydb'.",
         )
 
+    use_keyring = bool(getattr(args, "keyring", False))
+    ssl_ca = getattr(args, "ssl_ca", None)
+    ssl_verify_cert = getattr(args, "ssl_verify_cert", None)
+    ssl_verify_identity = getattr(args, "ssl_verify_identity", None)
+    ssl_disabled = getattr(args, "ssl_disabled", None)
+
     try:
         valid_name, clean_host, clean_port, clean_user, clean_db = pm.validate_profile(
             name=profile_name,
@@ -60,6 +90,10 @@ def run(args: argparse.Namespace, pm: ProfileManager, quiet: bool = False) -> in
             port=args.port,
             user=args.user,
             database=args.database,
+            ssl_ca=ssl_ca,
+            ssl_verify_cert=ssl_verify_cert,
+            ssl_verify_identity=ssl_verify_identity,
+            ssl_disabled=ssl_disabled,
         )
     except ConfigurationError as e:
         raise UsageError(e.message, fix_hint=e.fix_hint) from e
@@ -73,6 +107,11 @@ def run(args: argparse.Namespace, pm: ProfileManager, quiet: bool = False) -> in
         user=clean_user,
         password=password,
         database=clean_db,
+        use_keyring=use_keyring,
+        ssl_ca=ssl_ca,
+        ssl_verify_cert=ssl_verify_cert,
+        ssl_verify_identity=ssl_verify_identity,
+        ssl_disabled=ssl_disabled,
     )
     if not quiet:
         sys.stderr.write(f"Saved profile '{valid_name}'.\n")

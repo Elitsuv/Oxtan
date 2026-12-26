@@ -345,6 +345,38 @@ def test_stream_query_yields_lazily_and_closes_resources(mock_mysql_connector):
     mock_conn.close.assert_called_once()
 
 
+def test_get_connection_passes_ssl_options(mock_mysql_connector):
+    mock_driver, mock_conn, mock_cursor = mock_mysql_connector
+    profile = {
+        "host": "db.example.com",
+        "port": 3306,
+        "user": "ro",
+        "password": "pw",
+        "database": "app",
+        "ssl_ca": "/etc/ssl/ca.pem",
+        "ssl_verify_cert": True,
+        "ssl_verify_identity": True,
+    }
+
+    with get_connection(profile, read_only=False):
+        pass
+
+    mock_driver.connect.assert_called_once_with(
+        host="db.example.com",
+        port=3306,
+        user="ro",
+        password="pw",
+        database="app",
+        connection_timeout=10,
+        read_timeout=30,
+        allow_local_infile=False,
+        client_flags=[-65536],
+        ssl_ca="/etc/ssl/ca.pem",
+        ssl_verify_cert=True,
+        ssl_verify_identity=True,
+    )
+
+
 def test_collect_rows_flattens_chunks():
     assert collect_rows([[{"id": 1}], [{"id": 2}, {"id": 3}]]) == [{"id": 1}, {"id": 2}, {"id": 3}]
     assert collect_rows([]) == []

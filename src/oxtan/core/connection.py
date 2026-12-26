@@ -126,19 +126,24 @@ def get_connection(
             fix_hint="Install dependencies with 'pip install .'.",
         ) from e
 
+    connect_kwargs: Dict[str, Any] = {
+        "host": profile["host"],
+        "port": profile["port"],
+        "user": profile["user"],
+        "password": profile.get("password", ""),
+        "database": profile.get("database"),
+        "connection_timeout": timeout,
+        "read_timeout": read_timeout,
+        "allow_local_infile": False,
+        "client_flags": [-mysql.connector.constants.ClientFlag.MULTI_STATEMENTS],
+    }
+    for ssl_key in ("ssl_ca", "ssl_verify_cert", "ssl_verify_identity", "ssl_disabled"):
+        if ssl_key in profile and profile[ssl_key] is not None:
+            connect_kwargs[ssl_key] = profile[ssl_key]
+
     conn = None
     try:
-        conn = mysql.connector.connect(
-            host=profile["host"],
-            port=profile["port"],
-            user=profile["user"],
-            password=profile.get("password", ""),
-            database=profile.get("database"),
-            connection_timeout=timeout,
-            read_timeout=read_timeout,
-            allow_local_infile=False,
-            client_flags=[-mysql.connector.constants.ClientFlag.MULTI_STATEMENTS],
-        )
+        conn = mysql.connector.connect(**connect_kwargs)
     except Exception as e:
         raise _map_mysql_error(e, profile) from e
 
