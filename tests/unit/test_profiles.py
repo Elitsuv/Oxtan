@@ -340,3 +340,105 @@ def test_save_profile_rejects_bool_port_and_whitespace_fields(temp_profile_dir):
 
     with pytest.raises(ConfigurationError):
         pm.save_profile("dev", "localhost", 3306, "root", "", "   ")
+
+
+def test_profile_keyring_roundtrip_and_delete(temp_profile_dir, monkeypatch):
+    import sys
+    from unittest.mock import MagicMock
+
+    store = {}
+    mock_keyring = MagicMock()
+    mock_keyring.set_password.side_effect = lambda svc, user, pwd: store.__setitem__((svc, user), pwd)
+    mock_keyring.get_password.side_effect = lambda svc, user: store.get((svc, user))
+    mock_keyring.delete_password.side_effect = lambda svc, user: store.pop((svc, user), None)
+    monkeypatch.setitem(sys.modules, "keyring", mock_keyring)
+
+    config_file = os.path.join(temp_profile_dir, "profiles.json")
+    pm = ProfileManager(config_file)
+    pm.save_profile("prod", "db.example.com", 3306, "ro_user", "top_secret", "app", use_keyring=True)
+
+    with open(config_file, "r", encoding="utf-8") as f:
+        raw = json.load(f)
+    assert "password" not in raw["profiles"]["prod"]
+    assert raw["profiles"]["prod"]["password_source"] == "keyring"
+
+    _, prof = pm.get_profile("prod")
+    assert prof["password"] == "top_secret"
+
+    assert pm.delete_profile("prod") is True
+    assert ("oxtan", "prod") not in store
+
+
+def test_profile_keyring_missing_secret_raises(temp_profile_dir, monkeypatch):
+    import sys
+    from unittest.mock import MagicMock
+
+    mock_keyring = MagicMock()
+    mock_keyring.get_password.return_value = None
+    monkeypatch.setitem(sys.modules, "keyring", mock_keyring)
+
+    config_file = os.path.join(temp_profile_dir, "profiles.json")
+    with open(config_file, "w", encoding="utf-8") as f:
+        json.dump(
+            {
+                "active": "prod",
+                "profiles": {
+                    "prod": {
+                        "host": "db.example.com",
+                        "port": 3306,
+                        "user": "ro",
+                        "database": "app",
+                        "password_source": "keyring",
+                    }
+                },
+            },
+            f,
+        )
+
+    pm = ProfileManager(config_file)
+    with pytest.raises(ConfigurationError, match="No password found in OS keyring"):
+        pm.get_profile("prod")
+
+
+def test_profile_ssl_options_validation(temp_profile_dir):
+    config_file = os.path.join(temp_profile_dir, "profiles.json")
+    pm = ProfileManager(config_file)
+
+    pm.save_profile(
+        "tls",
+        "db.example.com",
+        3306,
+        "ro",
+        "pw",
+        "app",
+        ssl_ca="/etc/ssl/ca.pem",
+        ssl_verify_cert=True,
+        ssl_verify_identity=True,
+    )
+    _, prof = pm.get_profile("tls")
+    assert prof["ssl_ca"] == "/etc/ssl/ca.pem"
+    assert prof["ssl_verify_cert"] is True
+    assert prof["ssl_verify_identity"] is True
+
+    with pytest.raises(ConfigurationError, match="Cannot combine ssl_disabled"):
+        pm.save_profile(
+            "bad_tls",
+            "db.example.com",
+            3306,
+            "ro",
+            "pw",
+            "app",
+            ssl_ca="/etc/ssl/ca.pem",
+            ssl_disabled=True,
+        )
+
+    with pytest.raises(ConfigurationError, match="must be a boolean"):
+        pm.save_profile(
+            "bad_bool",
+            "db.example.com",
+            3306,
+            "ro",
+            "pw",
+            "app",
+            ssl_verify_cert="yes",  # type: ignore[arg-type]
+        )

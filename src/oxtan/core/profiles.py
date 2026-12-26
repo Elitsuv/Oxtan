@@ -17,6 +17,19 @@ from oxtan.core.errors import ConfigurationError, ProfileNotFoundError
 
 _PROFILE_NAME_REGEX = re.compile(r"^[a-zA-Z0-9_-]+$")
 _CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
+_KEYRING_SERVICE = "oxtan"
+
+
+def _load_keyring() -> Any:
+    """Lazy-import optional keyring dependency."""
+    try:
+        import keyring
+    except ImportError as e:
+        raise ConfigurationError(
+            "OS keyring support requires the 'keyring' package.",
+            fix_hint="Install it with 'pip install keyring' or omit --keyring.",
+        ) from e
+    return keyring
 
 
 class ProfileManager:
@@ -175,6 +188,44 @@ class ProfileManager:
         clean_db = self._validate_text_field(database, "Database name", f"Specify a valid database name.{hint_suffix}")
         return clean_host, port, clean_user, clean_db
 
+    def _validate_ssl_options(
+        self,
+        ssl_ca: Any = None,
+        ssl_verify_cert: Any = None,
+        ssl_verify_identity: Any = None,
+        ssl_disabled: Any = None,
+        context_name: Optional[str] = None,
+    ) -> Dict[str, Any]:
+        """Validate optional TLS/SSL connection settings."""
+        hint_suffix = f" Re-save with 'oxtan add-db {context_name}'." if context_name else ""
+        opts: Dict[str, Any] = {}
+        if ssl_ca is not None:
+            opts["ssl_ca"] = self._validate_text_field(
+                ssl_ca,
+                "SSL CA path",
+                f"Specify a valid CA certificate path.{hint_suffix}",
+            )
+        for field_name, value in (
+            ("ssl_verify_cert", ssl_verify_cert),
+            ("ssl_verify_identity", ssl_verify_identity),
+            ("ssl_disabled", ssl_disabled),
+        ):
+            if value is not None:
+                if not isinstance(value, bool):
+                    raise ConfigurationError(
+                        f"SSL option '{field_name}' must be a boolean.",
+                        fix_hint=f"Pass true/false for {field_name}.{hint_suffix}",
+                    )
+                opts[field_name] = value
+        if opts.get("ssl_disabled") and (
+            opts.get("ssl_ca") or opts.get("ssl_verify_cert") or opts.get("ssl_verify_identity")
+        ):
+            raise ConfigurationError(
+                "Cannot combine ssl_disabled with ssl_ca, ssl_verify_cert, or ssl_verify_identity.",
+                fix_hint="Remove --ssl-disabled or omit certificate verification flags.",
+            )
+        return opts
+
     def validate_profile(
         self,
         name: str,
@@ -182,10 +233,20 @@ class ProfileManager:
         port: Any,
         user: Any,
         database: Any,
+        ssl_ca: Any = None,
+        ssl_verify_cert: Any = None,
+        ssl_verify_identity: Any = None,
+        ssl_disabled: Any = None,
     ) -> Tuple[str, str, int, str, str]:
-        """Validate profile name and connection fields without writing to disk."""
+        """Validate profile name, connection fields, and SSL options without writing to disk."""
         valid_name = self.validate_profile_name(name)
         clean_host, clean_port, clean_user, clean_db = self._validate_profile_fields(host, port, user, database)
+        self._validate_ssl_options(
+            ssl_ca=ssl_ca,
+            ssl_verify_cert=ssl_verify_cert,
+            ssl_verify_identity=ssl_verify_identity,
+            ssl_disabled=ssl_disabled,
+        )
         return valid_name, clean_host, clean_port, clean_user, clean_db
 
     def save_profile(
@@ -196,21 +257,47 @@ class ProfileManager:
         user: str,
         password: str,
         database: str,
+        use_keyring: bool = False,
+        ssl_ca: Optional[str] = None,
+        ssl_verify_cert: Optional[bool] = None,
+        ssl_verify_identity: Optional[bool] = None,
+        ssl_disabled: Optional[bool] = None,
     ) -> None:
         """Save or update a database connection profile."""
         valid_name = self.validate_profile_name(name)
         clean_host, clean_port, clean_user, clean_db = self._validate_profile_fields(host, port, user, database)
+        ssl_opts = self._validate_ssl_options(
+            ssl_ca=ssl_ca,
+            ssl_verify_cert=ssl_verify_cert,
+            ssl_verify_identity=ssl_verify_identity,
+            ssl_disabled=ssl_disabled,
+        )
         if password is None:
             password = ""  # nosec B105
 
-        data = self.load_profiles()
-        data["profiles"][valid_name] = {
+        entry: Dict[str, Any] = {
             "host": clean_host,
             "port": clean_port,
             "user": clean_user,
-            "password": password,
             "database": clean_db,
         }
+        entry.update(ssl_opts)
+
+        if use_keyring:
+            keyring = _load_keyring()
+            try:
+                keyring.set_password(_KEYRING_SERVICE, valid_name, password)
+            except Exception as e:
+                raise ConfigurationError(
+                    f"Failed to store password in OS keyring for '{valid_name}': {e}",
+                    fix_hint="Verify your OS keyring backend is unlocked, or omit --keyring.",
+                ) from e
+            entry["password_source"] = "keyring"
+        else:
+            entry["password"] = password
+
+        data = self.load_profiles()
+        data["profiles"][valid_name] = entry
 
         # If no active profile, make this the active profile
         if not data.get("active"):
@@ -256,13 +343,41 @@ class ProfileManager:
             raw_profile.get("database"),
             context_name=target_name,
         )
+        ssl_opts = self._validate_ssl_options(
+            ssl_ca=raw_profile.get("ssl_ca"),
+            ssl_verify_cert=raw_profile.get("ssl_verify_cert"),
+            ssl_verify_identity=raw_profile.get("ssl_verify_identity"),
+            ssl_disabled=raw_profile.get("ssl_disabled"),
+            context_name=target_name,
+        )
+        result = dict(raw_profile)
+        result.update(ssl_opts)
+        password_source = raw_profile.get("password_source")
+        if password_source == "keyring":
+            keyring = _load_keyring()
+            try:
+                secret = keyring.get_password(_KEYRING_SERVICE, target_name)
+            except Exception as e:
+                raise ConfigurationError(
+                    f"Failed to read password from OS keyring for '{target_name}': {e}",
+                    fix_hint=(
+                        f"Verify your OS keyring backend is unlocked, or re-save with 'oxtan add-db {target_name}'."
+                    ),
+                ) from e
+            if secret is None:
+                raise ConfigurationError(
+                    f"No password found in OS keyring for profile '{target_name}'.",
+                    fix_hint=f"Re-save the profile with 'oxtan add-db {target_name} --keyring'.",
+                )
+            result["password"] = secret
+            return target_name, result
+
         password = raw_profile.get("password", "")
         if password is not None and not isinstance(password, str):
             raise ConfigurationError(
                 f"Profile '{target_name}' has an invalid password field.",
                 fix_hint=f"Re-save with 'oxtan add-db {target_name}'.",
             )
-        result = dict(raw_profile)
         if password is None:
             result["password"] = ""  # nosec B105
         return target_name, result
@@ -291,7 +406,11 @@ class ProfileManager:
         if valid_name not in data.get("profiles", {}):
             return False
 
-        del data["profiles"][valid_name]
+        raw_profile = data["profiles"].pop(valid_name)
+        if isinstance(raw_profile, dict) and raw_profile.get("password_source") == "keyring":
+            with contextlib.suppress(ConfigurationError, Exception):
+                keyring = _load_keyring()
+                keyring.delete_password(_KEYRING_SERVICE, valid_name)
         if data.get("active") == valid_name:
             data["active"] = None
 
