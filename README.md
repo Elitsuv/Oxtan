@@ -5,7 +5,8 @@
 <h1 align="center">OxtanDB</h1>
 
 <p align="center">
-  <strong>Command-line tool for MySQL — quick lookups, read-only by default.</strong>
+  <strong>Command-line tool for MySQL — quick lookups, read-only by default.</strong><br />
+  <sub>Created by <strong>Suvro Bhowmick</strong></sub>
 </p>
 
 <p align="center">
@@ -34,14 +35,28 @@ OxtanDB is a fast, small CLI wrapper for inspecting, querying, and managing MySQ
 
 ## Installation
 
-### Go Engine (Recommended — `v0.2.0`)
+### Windows Installer (`.msi`) — Recommended
 
-Install directly with Go (1.22+):
+Download `oxtan-<version>-windows-amd64.msi` (or `arm64.msi`) from the [Releases](https://github.com/Elitsuv/Oxtan/releases) page, run the installer, open a new terminal, and start using `oxtan`:
+
+```powershell
+oxtan --version
+oxtan doctor
+```
+
+The installer places `oxtan.exe` under `Program Files\OxtanDB\`, adds it to your system `PATH`, and cleanly removes both on uninstall.
+
+### Prebuilt Binaries (Linux / macOS / Windows)
+
+Download the matching binary + `.sha256` checksum from [Releases](https://github.com/Elitsuv/Oxtan/releases) and place it on your `PATH`.
+
+### Go Engine (Build or Install from Source)
+
 ```bash
 go install github.com/Elitsuv/Oxtan/cmd/oxtan@latest
 ```
 
-Or build a stripped local binary from a cloned repository:
+Or build a stripped binary from a cloned repo:
 ```bash
 # Linux / macOS
 go build -trimpath -ldflags="-s -w" -o oxtan ./cmd/oxtan
@@ -54,8 +69,6 @@ go build -trimpath -ldflags="-s -w" -o oxtan.exe ./cmd/oxtan
 
 ```bash
 pipx install git+https://github.com/Elitsuv/Oxtan.git
-# or:
-pip install git+https://github.com/Elitsuv/Oxtan.git
 ```
 *(If `oxtan` is not recognized after `pip install --user`, run `python -m oxtan --help`.)*
 
@@ -204,8 +217,8 @@ OxtanDB is an independent open-source project and is not affiliated with, endors
 
 Oracle, Java, MySQL, and NetSuite are registered trademarks of Oracle and/or its affiliates. Go is a trademark of Google LLC. Other names may be trademarks of their respective owners.
 
-## License
+## License & Author
 
-[Apache License, Version 2.0](LICENSE)
+Created by **Suvro Bhowmick** · [Apache License, Version 2.0](LICENSE)
 
 This software is provided "as is", without warranties or conditions of any kind, as set out in the license.

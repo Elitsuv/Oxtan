@@ -240,11 +240,14 @@ func StreamQuery(
 
 	var tx *sql.Tx
 	if !opts.ReadOnly {
+		if strings.TrimSpace(querySQL) == "" {
+			return NewQueryError("Query cannot be empty.", "Pass a SQL statement to execute.")
+		}
 		tx, err = conn.BeginTx(ctx, nil)
 		if err != nil {
 			return mapMySQLError(err, profile)
 		}
-		strippedForKind := sqlCommentRE.ReplaceAllString(sqlStringLiteralRE.ReplaceAllString(querySQL, " "), " ")
+		strippedForKind, _ := sanitizeSQLForInspection(querySQL)
 		if !readOnlyAllowedStmtRE.MatchString(strings.TrimSpace(strippedForKind)) {
 			res, err := tx.ExecContext(ctx, execSQL, opts.Params...)
 			if err != nil {

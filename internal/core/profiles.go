@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -152,6 +153,8 @@ func (pm *ProfileManager) LoadProfiles() (*ConfigFile, error) {
 			"Check file read permissions.",
 		)
 	}
+	// Strip UTF-8 BOM so files saved by Windows PowerShell/Notepad still parse cleanly.
+	raw = bytes.TrimPrefix(raw, []byte{0xEF, 0xBB, 0xBF})
 
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &top); err != nil {
@@ -307,6 +310,27 @@ func (pm *ProfileManager) SaveProfile(name string, p Profile) error {
 		cfg.Active = &active
 	}
 	return pm.atomicWrite(cfg)
+}
+
+// GetProfileMetadata returns a validated profile without requiring its secret
+// to be readable (so `oxtan dbs` still lists keyring-backed profiles).
+func (pm *ProfileManager) GetProfileMetadata(name string) (string, Profile, error) {
+	cfg, err := pm.LoadProfiles()
+	if err != nil {
+		return "", Profile{}, err
+	}
+	raw, ok := cfg.Profiles[name]
+	if !ok {
+		return "", Profile{}, NewProfileNotFoundError(
+			fmt.Sprintf("Profile '%s' not found.", name),
+			"List available profiles with 'oxtan dbs' or create one with 'oxtan add-db'.",
+		)
+	}
+	_, clean, err := ValidateProfile(name, raw, name)
+	if err != nil {
+		return "", Profile{}, err
+	}
+	return name, clean, nil
 }
 
 // GetProfile retrieves a named profile, or the active profile if name is empty.

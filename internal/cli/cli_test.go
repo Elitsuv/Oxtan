@@ -95,6 +95,21 @@ func TestDispatchSubcommandsIsolatedHome(t *testing.T) {
 		t.Fatalf("expected unknown command to return (2, err), got (%d, %v)", code, err)
 	}
 
+	// extra positional arg rejected cleanly
+	code, err = dispatch(ctx, "remove-db", []string{"dev", "extra"}, pm, globalFlags{quiet: true})
+	if err == nil || code != 2 {
+		t.Fatalf("expected extra arg to return (2, err), got (%d, %v)", code, err)
+	}
+
+	// value-taking subcommand flags preserve values that look like global flags
+	gf, rest, showVer, showHelp, err := extractGlobalFlags([]string{"query", "SELECT %s", "--param", "--quiet", "--param", "--version"})
+	if err != nil || showVer || showHelp || gf.quiet {
+		t.Fatalf("global flags leaked from --param values: gf=%+v ver=%v help=%v err=%v", gf, showVer, showHelp, err)
+	}
+	if len(rest) != 6 || rest[3] != "--quiet" || rest[5] != "--version" {
+		t.Fatalf("unexpected rest args: %v", rest)
+	}
+
 	// subcommand --help returns flag.ErrHelp -> Main returns 0
 	if got := Main([]string{"query", "--help"}); got != 0 {
 		t.Fatalf("expected 'oxtan query --help' exit 0, got %d", got)

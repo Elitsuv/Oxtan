@@ -55,6 +55,7 @@ func TestValidateReadOnlySQLFullCorpus(t *testing.T) {
 		"SELECT 'it''s into outfile' AS msg",
 		"SELECT `into outfile` FROM notes",
 		"SELECT 'DELETE FROM users; DROP TABLE x' AS msg",
+		"SELECT /* don't trip */ * FROM users",
 	}
 	for _, sql := range allowed {
 		if err := ValidateReadOnlySQL(sql); err != nil {
@@ -103,6 +104,11 @@ func TestValidateReadOnlySQLFullCorpus(t *testing.T) {
 		"TRUNCATE TABLE users",
 		"GRANT ALL ON *.* TO 'x'@'%'",
 		"REVOKE ALL ON *.* FROM 'x'@'%'",
+		"SELECT 1 /* ' */; DELETE FROM users /* ' */",
+		"SELECT 1 /* unclosed comment",
+		"SELECT 'unclosed literal",
+		"SELECT 1 /*!50000 unclosed",
+		"SELECT 'a\\' ; DROP TABLE users",
 	}
 	for _, sql := range blocked {
 		if err := ValidateReadOnlySQL(sql); err == nil {
@@ -127,6 +133,16 @@ func TestConvertPercentPlaceholders(t *testing.T) {
 		{
 			in:   `SELECT * FROM t WHERE a = 'it\'s %s' AND b = %s`,
 			want: `SELECT * FROM t WHERE a = 'it\'s %s' AND b = ?`,
+		},
+		{
+			in:   `SELECT /* don't */ * FROM users WHERE id = %s`,
+			want: `SELECT /* don't */ * FROM users WHERE id = ?`,
+		},
+		{
+			in: `SELECT -- can't %s
+* FROM users WHERE id = %s`,
+			want: `SELECT -- can't %s
+* FROM users WHERE id = ?`,
 		},
 	}
 	for _, tc := range cases {

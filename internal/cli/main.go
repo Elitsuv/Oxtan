@@ -104,6 +104,16 @@ func extractGlobalFlags(args []string) (globalFlags, []string, bool, bool, error
 			rest = append(rest, a)
 			continue
 		}
+		// Preserve values for known value-taking subcommand flags (e.g. --param --quiet).
+		if a == "--param" || a == "--host" || a == "--port" || a == "--user" ||
+			a == "--database" || a == "--name" || a == "--ssl-ca" || a == "--limit" || a == "--format" {
+			rest = append(rest, a)
+			if i+1 < len(args) {
+				i++
+				rest = append(rest, args[i])
+			}
+			continue
+		}
 		switch a {
 		case "--quiet":
 			gf.quiet = true
@@ -335,8 +345,14 @@ func cmdAddDB(args []string, pm *core.ProfileManager, gf globalFlags) (int, erro
 		)
 	}
 
+	if fs.NArg() > 1 {
+		return 2, core.NewUsageError(
+			fmt.Sprintf("Unexpected argument '%s'.", fs.Arg(1)),
+			"Usage: oxtan add-db <name> --database <db> [options]",
+		)
+	}
 	posName := ""
-	if fs.NArg() > 0 {
+	if fs.NArg() == 1 {
 		posName = fs.Arg(0)
 	}
 	if posName != "" && *flagName != "" && posName != *flagName {
@@ -395,8 +411,8 @@ func cmdRemoveDB(args []string, pm *core.ProfileManager, gf globalFlags) (int, e
 	if err := parseSubFlags(fs, args); err != nil {
 		return 2, err
 	}
-	if fs.NArg() < 1 {
-		return 2, core.NewUsageError("Profile name is required.", "Usage: oxtan remove-db <name>")
+	if fs.NArg() != 1 {
+		return 2, core.NewUsageError("Exactly one profile name is required.", "Usage: oxtan remove-db <name>")
 	}
 	name := fs.Arg(0)
 	deleted, err := pm.DeleteProfile(name)
@@ -420,8 +436,8 @@ func cmdUse(args []string, pm *core.ProfileManager, gf globalFlags) (int, error)
 	if err := parseSubFlags(fs, args); err != nil {
 		return 2, err
 	}
-	if fs.NArg() < 1 {
-		return 2, core.NewUsageError("Profile name is required.", "Usage: oxtan use <name>")
+	if fs.NArg() != 1 {
+		return 2, core.NewUsageError("Exactly one profile name is required.", "Usage: oxtan use <name>")
 	}
 	name := fs.Arg(0)
 	if err := pm.SetActiveProfile(name); err != nil {
@@ -465,7 +481,7 @@ func cmdDBs(args []string, pm *core.ProfileManager, gf globalFlags) (int, error)
 
 	rows := make([]core.Row, 0, len(names))
 	for _, n := range names {
-		_, p, err := pm.GetProfile(n)
+		_, p, err := pm.GetProfileMetadata(n)
 		if err != nil {
 			return 1, err
 		}
@@ -536,8 +552,8 @@ func cmdSchema(ctx context.Context, args []string, pm *core.ProfileManager, gf g
 	if err != nil {
 		return 2, err
 	}
-	if fs.NArg() < 1 {
-		return 2, core.NewUsageError("Table name is required.", "Usage: oxtan schema <table>")
+	if fs.NArg() != 1 {
+		return 2, core.NewUsageError("Exactly one table name is required.", "Usage: oxtan schema <table>")
 	}
 	quoted, err := core.QuoteIdentifier(fs.Arg(0))
 	if err != nil {
@@ -565,8 +581,8 @@ func cmdPeek(ctx context.Context, args []string, pm *core.ProfileManager, gf glo
 	if err != nil {
 		return 2, err
 	}
-	if fs.NArg() < 1 {
-		return 2, core.NewUsageError("Table name is required.", "Usage: oxtan peek <table>")
+	if fs.NArg() != 1 {
+		return 2, core.NewUsageError("Exactly one table name is required.", "Usage: oxtan peek <table>")
 	}
 	quoted, err := core.QuoteIdentifier(fs.Arg(0))
 	if err != nil {
@@ -594,8 +610,8 @@ func cmdCount(ctx context.Context, args []string, pm *core.ProfileManager) (int,
 	if err := parseSubFlags(fs, args); err != nil {
 		return 2, err
 	}
-	if fs.NArg() < 1 {
-		return 2, core.NewUsageError("Table name is required.", "Usage: oxtan count <table>")
+	if fs.NArg() != 1 {
+		return 2, core.NewUsageError("Exactly one table name is required.", "Usage: oxtan count <table>")
 	}
 	quoted, err := core.QuoteIdentifier(fs.Arg(0))
 	if err != nil {
@@ -650,8 +666,8 @@ func cmdQuery(ctx context.Context, args []string, pm *core.ProfileManager, gf gl
 	if err != nil {
 		return 2, err
 	}
-	if fs.NArg() < 1 {
-		return 2, core.NewUsageError("SQL query string is required.", "Usage: oxtan query \"SELECT 1\"")
+	if fs.NArg() != 1 {
+		return 2, core.NewUsageError("Exactly one SQL query string is required.", "Usage: oxtan query \"SELECT 1\"")
 	}
 	querySQL := fs.Arg(0)
 

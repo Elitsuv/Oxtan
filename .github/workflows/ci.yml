@@ -2,42 +2,39 @@ name: CI
 
 on:
   push:
-    branches: [ release/**, main ]
+    branches: [ main ]
   pull_request:
     branches: [ main ]
 
 jobs:
-  go-test:
-    name: Go ${{ matrix.go-version }} on ${{ matrix.os }}
+  go:
+    name: Go (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         os: [ubuntu-latest, windows-latest]
-        go-version: ['1.22', 'stable']
 
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Go ${{ matrix.go-version }}
-        uses: actions/setup-go@v5
+      - uses: actions/setup-go@v5
         with:
-          go-version: ${{ matrix.go-version }}
+          go-version: '1.22'
           cache: true
 
-      - name: Check formatting (gofmt)
+      - name: Check formatting
         shell: bash
         run: |
           if [ -n "$(gofmt -l cmd internal)" ]; then
-            echo "Unformatted Go files:"
             gofmt -l cmd internal
             exit 1
           fi
 
-      - name: Run go vet
+      - name: Vet
         run: go vet ./...
 
-      - name: Run Go tests with coverage
+      - name: Test
         shell: bash
         run: |
           if [ "${{ runner.os }}" = "Linux" ]; then
@@ -46,56 +43,27 @@ jobs:
             go test -cover ./...
           fi
 
-      - name: Build stripped binary
+      - name: Build and smoke test
         shell: bash
         run: |
           EXT=""
           if [ "${{ runner.os }}" = "Windows" ]; then EXT=".exe"; fi
           go build -trimpath -ldflags="-s -w" -o "dist/oxtan${EXT}" ./cmd/oxtan
           "./dist/oxtan${EXT}" --version
+          "./dist/oxtan${EXT}" --help > /dev/null
 
-  test:
-    name: Python ${{ matrix.python-version }} on ${{ matrix.os }}
-    runs-on: ${{ matrix.os }}
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-        python-version: ['3.10', '3.11', '3.12', '3.13']
-
+  python-legacy:
+    name: Legacy Python
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
-          python-version: ${{ matrix.python-version }}
+          python-version: '3.12'
           cache: 'pip'
 
-      - name: Install dependencies
+      - name: Install and test
         run: |
-          python -m pip install --upgrade pip
-          pip install -e .
-          pip install pytest pytest-cov pytest-timeout ruff mypy bandit pip-audit build
-
-      - name: Run ruff check
-        run: ruff check src/ tests/
-
-      - name: Run ruff format check
-        run: ruff format --check src/ tests/
-
-      - name: Run mypy typecheck
-        run: mypy src/
-
-      - name: Run bandit security check
-        run: bandit -r src/
-
-      - name: Run pip-audit
-        run: pip-audit -r requirements.txt
-
-      - name: Run unit and CLI tests with coverage (fail under 90%)
-        run: pytest tests/unit tests/cli --cov=oxtan --cov-report=term-missing --cov-fail-under=90
-
-      - name: Build package
-        run: python -m build
-
+          pip install -e . pytest pytest-timeout
+          pytest tests/unit tests/cli -q

@@ -1,0 +1,63 @@
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package
+    Name="OxtanDB"
+    Manufacturer="Suvro Bhowmick"
+    Version="$(var.Version)"
+    UpgradeCode="9F4C6A2E-7B1D-4E8A-9C3F-2D5B8E1A4C70"
+    Scope="perMachine"
+    Language="1033">
+
+    <SummaryInformation
+      Description="OxtanDB - Fast, safe CLI for MySQL"
+      Manufacturer="Suvro Bhowmick" />
+
+    <MajorUpgrade DowngradeErrorMessage="A newer version of OxtanDB is already installed." />
+    <MediaTemplate EmbedCab="yes" />
+
+    <Icon Id="OxtanIcon.ico" SourceFile="$(var.IconPath)" />
+    <Property Id="ARPPRODUCTICON" Value="OxtanIcon.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/Elitsuv/Oxtan" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/Elitsuv/Oxtan/issues" />
+    <Property Id="ARPCOMMENTS" Value="Created by Suvro Bhowmick" />
+
+    <StandardDirectory Id="ProgramFiles6432Folder">
+      <Directory Id="INSTALLFOLDER" Name="OxtanDB" />
+    </StandardDirectory>
+
+    <ComponentGroup Id="OxtanFiles" Directory="INSTALLFOLDER">
+      <Component Id="OxtanExecutable" Guid="*">
+        <File Id="oxtan.exe" Source="$(var.BinPath)" KeyPath="yes" />
+      </Component>
+
+      <Component Id="OxtanLicense" Guid="*">
+        <File Id="LICENSE" Source="$(var.LicensePath)" KeyPath="yes" />
+      </Component>
+
+      <Component Id="OxtanNotices" Guid="*">
+        <File Id="THIRD_PARTY_NOTICES.md" Source="$(var.NoticesPath)" KeyPath="yes" />
+      </Component>
+
+      <Component Id="OxtanPathEnv" Guid="1E9A4B7C-6D2F-4E35-B8A1-4F7C2D9E6B50">
+        <RegistryValue
+          Root="HKLM"
+          Key="SOFTWARE\Suvro Bhowmick\OxtanDB"
+          Name="InstallPath"
+          Type="string"
+          Value="[INSTALLFOLDER]"
+          KeyPath="yes" />
+        <Environment
+          Id="PATH"
+          Name="PATH"
+          Value="[INSTALLFOLDER]"
+          Permanent="no"
+          Part="last"
+          Action="set"
+          System="yes" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="MainFeature" Title="OxtanDB CLI" Level="1">
+      <ComponentGroupRef Id="OxtanFiles" />
+    </Feature>
+  </Package>
+</Wix>

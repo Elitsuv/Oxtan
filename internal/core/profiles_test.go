@@ -129,4 +129,24 @@ func TestGetProfileKeyringReturnsHelpfulError(t *testing.T) {
 	if _, _, err := pm.GetProfile("prod"); err == nil {
 		t.Fatal("expected error for keyring profile in Go engine")
 	}
+	name, meta, err := pm.GetProfileMetadata("prod")
+	if err != nil || name != "prod" || meta.Host != "db.example.com" {
+		t.Fatalf("GetProfileMetadata failed for keyring profile: name=%q meta=%+v err=%v", name, meta, err)
+	}
+}
+
+func TestLoadProfilesStripsUTF8BOM(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "profiles.json")
+	content := append([]byte{0xEF, 0xBB, 0xBF}, []byte(`{"active":"dev","profiles":{"dev":{"host":"127.0.0.1","port":3306,"user":"ro","database":"app"}}}`)...)
+	if err := os.WriteFile(path, content, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	pm, err := NewProfileManager(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	name, prof, err := pm.GetProfile("")
+	if err != nil || name != "dev" || prof.Database != "app" {
+		t.Fatalf("expected BOM-prefixed profiles.json to load cleanly, got name=%q prof=%+v err=%v", name, prof, err)
+	}
 }

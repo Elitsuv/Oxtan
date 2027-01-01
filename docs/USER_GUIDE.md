@@ -19,17 +19,16 @@ OxtanDB is a lightweight command-line tool for inspecting, querying, and managin
 
 ## Installation
 
-### Go Engine (Recommended — `v0.2.0`)
+### Windows Installer (`.msi`)
+Download the latest `.msi` from [GitHub Releases](https://github.com/Elitsuv/Oxtan/releases), run it, and open a new terminal. It installs `oxtan.exe` to `Program Files\OxtanDB\` and adds it to your system `PATH`.
+
+### Prebuilt Binaries / Go Source
+Download a prebuilt binary from [Releases](https://github.com/Elitsuv/Oxtan/releases), or install with Go (1.22+):
 ```bash
 go install github.com/Elitsuv/Oxtan/cmd/oxtan@latest
 ```
-Or build locally from source:
-```bash
-go build -trimpath -ldflags="-s -w" -o oxtan ./cmd/oxtan
-```
 
 ### Legacy Python Engine (`v0.1.5`)
-`pipx` installs the legacy Python build into an isolated environment:
 ```bash
 pipx install git+https://github.com/Elitsuv/Oxtan.git
 ```

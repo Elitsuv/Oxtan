@@ -18,7 +18,8 @@ var doodleLines = []string{
 }
 
 func cheatSheet() string {
-	return fmt.Sprintf(`Oxtan v%s - Fast, safe command-line tool for MySQL
+	return fmt.Sprintf(`OxtanDB v%s - Fast, safe command-line tool for MySQL
+Created by Suvro Bhowmick
 
 Commands:
   add-db <name>          Save a database connection profile
