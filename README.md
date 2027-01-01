@@ -6,7 +6,6 @@
 
 <p align="center">
   <strong>Command-line tool for MySQL — quick lookups, read-only by default.</strong><br />
-  <sub>Created by <strong>Suvro Bhowmick</strong></sub>
 </p>
 
 <p align="center">
