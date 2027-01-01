@@ -6,6 +6,9 @@ venv/
 *.db
 dist/
 build/
+/oxtan
+/oxtan.exe
+*.exe
 coverage/
 .coverage
 *.egg-info/

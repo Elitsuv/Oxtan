@@ -19,22 +19,20 @@ OxtanDB is a lightweight command-line tool for inspecting, querying, and managin
 
 ## Installation
 
-### With `pipx` (Recommended)
-`pipx` installs OxtanDB into an isolated environment and exposes the `oxtan` executable globally on your PATH:
+### Windows Installer (`.msi`)
+Download the latest `.msi` from [GitHub Releases](https://github.com/Elitsuv/Oxtan/releases), run it, and open a new terminal. It installs `oxtan.exe` to `Program Files\OxtanDB\` and adds it to your system `PATH`.
+
+### Prebuilt Binaries / Go Source
+Download a prebuilt binary from [Releases](https://github.com/Elitsuv/Oxtan/releases), or install with Go (1.22+):
+```bash
+go install github.com/Elitsuv/Oxtan/cmd/oxtan@latest
+```
+
+### Legacy Python Engine (`v0.1.5`)
 ```bash
 pipx install git+https://github.com/Elitsuv/Oxtan.git
 ```
-
-### With `pip`
-```bash
-pip install .
-```
-
-### Direct Module Execution
-If you do not install the console script, you can run OxtanDB directly using Python:
-```bash
-python -m oxtan --help
-```
+Or run directly via `python -m oxtan --help`.
 
 ---
 
