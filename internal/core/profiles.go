@@ -260,7 +260,7 @@ func ValidateProfile(name string, p Profile, contextName string) (string, Profil
 	if err != nil {
 		return "", Profile{}, err
 	}
-	db, err := validateTextField(p.Database, "Database name", "Specify a valid database name."+hintSuffix)
+	db, err := validateTextField(p.Database, "Database name", "Pass --database <db> with a valid database name."+hintSuffix)
 	if err != nil {
 		return "", Profile{}, err
 	}
