@@ -7,6 +7,53 @@ on:
     branches: [ main ]
 
 jobs:
+  go-test:
+    name: Go ${{ matrix.go-version }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        go-version: ['1.22', 'stable']
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go ${{ matrix.go-version }}
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ matrix.go-version }}
+          cache: true
+
+      - name: Check formatting (gofmt)
+        shell: bash
+        run: |
+          if [ -n "$(gofmt -l cmd internal)" ]; then
+            echo "Unformatted Go files:"
+            gofmt -l cmd internal
+            exit 1
+          fi
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run Go tests with coverage
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            go test -race -cover ./...
+          else
+            go test -cover ./...
+          fi
+
+      - name: Build stripped binary
+        shell: bash
+        run: |
+          EXT=""
+          if [ "${{ runner.os }}" = "Windows" ]; then EXT=".exe"; fi
+          go build -trimpath -ldflags="-s -w" -o "dist/oxtan${EXT}" ./cmd/oxtan
+          "./dist/oxtan${EXT}" --version
+
   test:
     name: Python ${{ matrix.python-version }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
