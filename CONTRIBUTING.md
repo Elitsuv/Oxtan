@@ -1,67 +1,41 @@
-<p align="center">
-  <img src="assets/oxtan.png" alt="OxtanDB Logo" width="120" />
-</p>
+# Contributing to OxtanDB
 
-<h1 align="center">Contributing to OxtanDB</h1>
+Thanks for contributing. Keep pull requests focused on a single change.
 
-Thanks for taking the time to contribute to OxtanDB! Whether you're fixing a bug, tightening security, or improving docs, small and focused pull requests are always appreciated.
+## Setup
 
----
-
-## Getting Started
-
-1. **Fork & clone** the repository, then create a short, descriptive branch from `main`:
-   ```bash
-   git checkout -b fix/short-description
-   # or: feat/short-description, docs/short-description
-   ```
-
-2. **Set up a virtual environment** (Python 3.10+):
-   ```bash
-   python -m venv .venv
-   # Windows PowerShell:
-   .\.venv\Scripts\Activate.ps1
-   # macOS / Linux:
-   source .venv/bin/activate
-
-   pip install -e .
-   pip install pytest pytest-cov pytest-timeout ruff mypy bandit pip-audit build
-   ```
-
----
-
-## Running Checks Locally
-
-Every pull request runs the full CI matrix across Python `3.10`–`3.13` on Linux and Windows. Run these locally before pushing:
+Requires Go 1.22+.
 
 ```bash
-ruff check src/ tests/
-ruff format --check src/ tests/
-mypy src/
-bandit -r src/
-pytest tests/unit tests/cli --cov=oxtan --cov-report=term-missing --cov-fail-under=90
+git clone https://github.com/Elitsuv/Oxtan.git
+cd Oxtan
+git checkout -b feat/short-description
 ```
 
-> **Note:** Unit and CLI tests mock MySQL and isolate `HOME`/`USERPROFILE` so they never require a live database or touch `~/.oxtan/profiles.json`. Live MySQL tests under `tests/integration/` are skipped unless `OXTAN_TEST_DSN` is set.
+## Checks
 
----
+Run these before opening a PR:
 
-## Project Conventions
+```bash
+gofmt -l cmd internal
+go vet ./...
+go test -race -cover ./...
+go build -trimpath -ldflags="-s -w" -o oxtan ./cmd/oxtan
+```
 
-- **Keep dependencies minimal:** Oxtan intentionally depends only on `mysql-connector-python` at runtime. Please avoid adding new runtime packages.
-- **Respect stream separation:** Command data (`table`, `json`, `csv`) goes to `stdout`; status notes, row counts, hints, and errors go to `stderr` (and must respect `--quiet`).
-- **Preserve safety defaults:**
-  - Always validate table/column identifiers via `oxtan.core.security` and bind data values with `%s` parameters.
-  - Keep `query` read-only by default (`read_only=True`).
-  - Never add a `--password` CLI flag or commit real hostnames, passwords, or connection strings in tests.
+> Unit and CLI tests isolate temporary profile directories and never require a live MySQL instance or touch `~/.oxtan/profiles.json`.
 
----
+## Conventions
 
-## Opening a Pull Request
+- Keep dependencies minimal (currently `go-sql-driver/mysql` and `golang.org/x/term`).
+- Write data (`table`, `json`, `csv`) to `stdout`; status notes, row counts, hints, and errors go to `stderr` and respect `--quiet`.
+- Validate table/column identifiers via `internal/core/security.go` and bind values with placeholders.
+- Keep `query` read-only by default; never add a `--password` flag or commit credentials.
 
-1. Keep your diff focused on one issue or improvement.
-2. Add or update unit tests covering your change so total coverage stays at or above **90%**.
-3. Fill out the [PR template](.github/PULL_REQUEST_TEMPLATE.md) and reference the tracked issue (`Closes #<issue-number>`).
-4. Wait for CI checks (`ruff`, `mypy`, `bandit`, `pip-audit`, `pytest`, `build`) to pass.
+## Legacy Python (`src/oxtan/`)
 
-Need an easy place to start? Check open issues labeled **`good first issue`**.
+If you touch the legacy Python code during transition, also run:
+
+```bash
+pytest tests/unit tests/cli -q
+```

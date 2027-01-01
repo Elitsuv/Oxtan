@@ -18,7 +18,7 @@ The Go engine (`cmd/`, `internal/`, `go.mod`) uses only the Go standard library 
 
 ### Transitive Go Dependencies
 
-3. **`filippo.io/edwards25519`** (v1.1.0)
+3. **`filippo.io/edwards25519`** (v1.1.1)
    - **License:** BSD 3-Clause License
    - **Source:** https://github.com/FiloSottile/edwards25519
    - **Notes:** Transitive dependency of `github.com/go-sql-driver/mysql`.
