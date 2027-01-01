@@ -22,13 +22,14 @@ import pytest
 from oxtan import __version__
 
 PYTHON_EXE = sys.executable
-MAIN_PY = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "main.py"))
+SRC_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "src"))
 
 
 def run_cli(*args, env=None, input_text=None, timeout=30) -> subprocess.CompletedProcess:
     """Helper to run oxtan CLI as a real subprocess with strict isolation and timeout."""
-    cmd = [PYTHON_EXE, MAIN_PY, *args]
+    cmd = [PYTHON_EXE, "-m", "oxtan", *args]
     merged_env = os.environ.copy()
+    merged_env["PYTHONPATH"] = SRC_DIR + (os.pathsep + merged_env["PYTHONPATH"] if merged_env.get("PYTHONPATH") else "")
     if env:
         merged_env.update(env)
 
