@@ -1,10 +1,20 @@
-# OxtanDB
+<p align="center">
+  <img src="assets/oxtan.png" alt="OxtanDB" width="128" />
+</p>
 
-Fast, read-only-by-default CLI for inspecting and querying MySQL databases.
+<h1 align="center">OxtanDB</h1>
 
-[![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
-[![Go](https://img.shields.io/badge/go-1.22%2B-00ADD8.svg)](go.mod)
-[![Release](https://img.shields.io/badge/release-v0.2.0-blue.svg)](https://github.com/Elitsuv/Oxtan/releases)
+<p align="center">
+  Fast, read-only-by-default CLI for inspecting and querying MySQL databases.
+</p>
+
+<p align="center">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue.svg" alt="License: Apache-2.0" /></a>
+  <a href="go.mod"><img src="https://img.shields.io/badge/go-1.22%2B-00ADD8.svg" alt="Go 1.22+" /></a>
+  <a href="https://github.com/Elitsuv/Oxtan/releases"><img src="https://img.shields.io/badge/release-v0.2.0-blue.svg" alt="Release v0.2.0" /></a>
+</p>
+
+---
 
 OxtanDB manages named MySQL connection profiles locally, executes queries in read-only mode unless `--write` is passed, and separates `stdout` data from `stderr` diagnostics for clean piping.
 
